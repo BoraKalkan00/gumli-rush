@@ -72,6 +72,15 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2b1747;touch-action:n
 .reward{display:flex;justify-content:center;margin:10px 0 18px}
 .panel .btn{width:100%;margin-top:10px}
 #flash{position:fixed;inset:0;pointer-events:none;background:#fff;opacity:0;z-index:9;transition:opacity .3s}
+
+.tabs{display:flex;gap:8px;width:100%;max-width:460px;margin-bottom:12px}.tab{flex:1;border:0;border-radius:14px;padding:10px;font:inherit;font-weight:900;font-size:16px;color:#fff;background:rgba(255,255,255,.1)}.tab.on{background:#6d35d9;box-shadow:0 4px 0 rgba(0,0,0,.3)}
+.up.sel{outline:3px solid #3ff0b8}.sw{width:52px;height:52px;border-radius:50%;box-shadow:inset -6px -8px 0 rgba(0,0,0,.15)}
+#village{pointer-events:none;background:linear-gradient(rgba(43,23,71,.55),transparent 22%,transparent 70%,rgba(43,23,71,.5))}#village>*{pointer-events:auto}
+.vhint{margin-top:auto;font-size:18px;opacity:.9}
+#vPanel{display:none;margin-top:auto;width:min(380px,92vw);padding:16px}#vPanel h3{margin:0 0 6px;font-size:22px}#vPanel p{margin:4px 0;font-size:15px}#vPanel .next{opacity:.7;font-size:13px}#vPanel .btn{display:flex;align-items:center;justify-content:center;gap:6px}#vPanel .btn[disabled],#vCollect[disabled]{filter:grayscale(1);opacity:.6}
+#daily{background:rgba(25,12,45,.75);justify-content:center}.days{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:10px 0}.days div{border-radius:12px;background:rgba(0,0,0,.25);padding:8px 2px;font-size:13px;font-weight:900;display:flex;flex-direction:column;align-items:center;gap:4px}.days div.got{opacity:.45}.days div.today{background:#ffd23d;color:#4b228f;box-shadow:0 0 0 3px #fff}.days div:last-child{grid-column:span 2}
+.shield{position:fixed;top:calc(env(safe-area-inset-top) + 70px);left:16px;display:none;font-size:16px}
+#tip{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 52px);width:min(340px,90vw);text-align:center;font-size:17px;background:rgba(28,16,48,.7);border-radius:14px;padding:8px 12px;opacity:0;transition:opacity .3s;pointer-events:none}#tip.on{opacity:1}
 #err{position:fixed;inset:0;display:none;z-index:50;background:#2b1747;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:18px}
 </style>
 </head>
@@ -80,12 +89,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2b1747;touch-action:n
 <div id="flash"></div>
 
 <div id="home" class="scr on">
-  <div class="top"><div class="pill"><div class="coin"></div><span class="coins">0</span></div><button class="btn d ib" id="snd">🔊</button></div>
+  <div class="top"><div class="pill"><div class="coin"></div><span class="coins">0</span></div><div style="display:flex;gap:8px"><button class="btn d ib" id="mus">🎵</button><button class="btn d ib" id="snd">🔊</button></div></div>
   <div class="logo t"><b>GUMLI</b><i>RUSH!</i></div>
   <div class="mascot"><div class="s"></div><div class="b"></div><div class="e e1"></div><div class="e e2"></div><div class="m"></div></div>
   <div class="menu">
     <button class="btn g" id="play">PLAY · LEVEL 1</button>
-    <div class="row"><button class="btn p" id="toLevels">LEVELS</button><button class="btn o" id="toShop">UPGRADES</button></div>
+    <div class="row"><button class="btn p" id="toLevels">LEVELS</button><button class="btn p" id="toVillage">VILLAGE</button></div>
+    <button class="btn o" id="toShop">SHOP</button>
   </div>
 </div>
 
@@ -95,12 +105,25 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2b1747;touch-action:n
 </div>
 
 <div id="shop" class="scr">
-  <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t">Upgrades</h2><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div>
+  <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t">Shop</h2><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div>
+  <div class="tabs"><button class="tab on" data-t="ups">Upgrades</button><button class="tab" data-t="skins">Skins</button></div>
   <div class="ups" id="ups"></div>
 </div>
 
+<div id="village" class="scr">
+  <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t">Village</h2><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div>
+  <button class="btn o" id="vCollect" style="align-self:center;display:none;align-items:center;gap:6px">COLLECT</button>
+  <p class="t vhint" id="vHint">Tap a plot to build</p>
+  <div class="panel" id="vPanel"><h3 class="t" id="vName"></h3><p id="vDesc"></p><p id="vNext" class="next"></p><button class="btn o" id="vBuy"></button></div>
+</div>
+
+<div id="daily" class="scr"><div class="panel"><h1 class="t">Daily Gift</h1><div class="days" id="days"></div>
+  <button class="btn g" id="dClaim">CLAIM</button></div></div>
+
 <div id="hud" class="scr">
   <div class="top"><button class="btn d ib" id="pauseBtn">❚❚</button><div class="t" id="lvl">LEVEL 1</div><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div>
+  <div class="pill shield" id="shieldPill">🛡️ <span id="shieldN">0</span></div>
+  <div id="tip" class="t"></div>
   <div id="champ"><i></i><span>CHAMPION</span></div>
 </div>
 <div id="hint"><div class="hand">👆</div><p class="t">HOLD &amp; DRAG</p></div>

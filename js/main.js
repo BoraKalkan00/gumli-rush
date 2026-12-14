@@ -6,7 +6,7 @@ const TEST = /[?&]test/.test(location.search);
 
 // ---------- save ----------
 const KEY = 'gumli_rush_v1';
-const DEF = { lv: 1, stars: {}, coins: 0, up: { rate: 0, multi: 0, champ: 0, income: 0 }, sound: 1, tut: 0 };
+const DEF = { lv: 1, stars: {}, coins: 0, up: { rate: 0, multi: 0, champ: 0, income: 0 }, b: { mine: 0, wall: 0, hall: 0, barracks: 0 }, mineT: 0, skin: 'mint', owned: ['mint'], daily: { n: 0, last: '' }, sound: 1, music: 1, tut: 0 };
 function load() {
   const d = JSON.parse(JSON.stringify(DEF));
   try {
@@ -16,7 +16,12 @@ function load() {
       if (Number.isFinite(s.coins) && s.coins >= 0) d.coins = Math.floor(s.coins);
       if (s.stars && typeof s.stars === 'object') d.stars = s.stars;
       if (s.up && typeof s.up === 'object') for (const k in d.up) d.up[k] = Math.max(0, Math.min(10, s.up[k] | 0));
-      d.sound = s.sound === 0 ? 0 : 1; d.tut = s.tut ? 1 : 0;
+      d.sound = s.sound === 0 ? 0 : 1; d.music = s.music === 0 ? 0 : 1; d.tut = s.tut ? 1 : 0;
+      if (s.b && typeof s.b === 'object') for (const k in d.b) d.b[k] = Math.max(0, Math.min(5, s.b[k] | 0));
+      if (Number.isFinite(s.mineT)) d.mineT = s.mineT;
+      if (Array.isArray(s.owned)) d.owned = Array.from(new Set(['mint', ...s.owned.filter(x => typeof x === 'string')]));
+      if (typeof s.skin === 'string' && d.owned.includes(s.skin)) d.skin = s.skin;
+      if (s.daily && typeof s.daily === 'object') d.daily = { n: Math.max(0, s.daily.n | 0), last: String(s.daily.last || '') };
     }
   } catch (e) { /* corrupted save: start fresh */ }
   return d;
@@ -148,7 +153,7 @@ const cannon = new THREE.Group();
   }
   for (const x of [-0.38, 0.38]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), dark); e.position.set(x, 1.35, 0.95); cannon.add(e); }
   const sprout = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.6, 8), lam(0x2fae4f)); sprout.position.set(0, 2.05, 0.2); sprout.rotation.z = 0.3; cannon.add(sprout);
-  cannon.userData.barrel = barrel;
+  cannon.userData.barrel = barrel; cannon.userData.mint = mint;
 }
 cannon.position.set(0, 0, CANNON_Z); scene.add(cannon);
 
@@ -293,7 +298,7 @@ function startLevel(n) {
   clearLevel();
   curLv = n;
   const L = genLevel(n);
-  sim = createSim(L, S.up);
+  sim = createSim(L, Object.assign({}, S.up, S.b));
   applyTheme(L.theme);
   levelGroup = new THREE.Group(); scene.add(levelGroup);
   gateObjs = sim.gates.map(buildGate);
@@ -303,6 +308,7 @@ function startLevel(n) {
   show('hud'); mode = 'play';
   $('hint').style.display = (!S.tut && n === 1) ? 'block' : 'none';
   if (L.boss) setTimeout(() => banner('BOSS FIGHT!'), 200);
+  tipIdx = 0; $('tip').classList.remove('on');
 }
 let bannerT = 0;
 function banner(txt) {
@@ -358,6 +364,7 @@ function handleEvents() {
       case 'basehit': if (baseObj) baseObj.userData.hit = 0.15; burst(e.x, 1.2, BASE_Z + 2, e.d > 1 ? 16 : 2, 4, 5); sfx.hit(); if (e.d > 1) shake = Math.max(shake, 0.35); break;
       case 'bosshit': burst(e.x, 1.5, e.z, e.d > 1 ? 16 : 2, 4, 5); sfx.hit(); if (e.d > 1) shake = Math.max(shake, 0.35); break;
       case 'wave': banner('INCOMING!'); break;
+      case 'shield': burst(e.x, 1, LINE_Z, 10, 3, 4); tone(900, 0.1, 'triangle', 0.06, 500); break;
       case 'win': shake = 0.7; $('flash').style.opacity = 0.6; setTimeout(() => { $('flash').style.opacity = 0; }, 120);
         if (baseObj) burst(0, 4, BASE_Z, 120, 1, 9); if (sim.boss) burst(sim.boss.x, 3, sim.boss.z, 120, 4, 9); break;
       case 'breach': shake = 0.6; burst(e.x, 1, LINE_Z, 30, 1, 6); break;
@@ -419,6 +426,7 @@ const camBase = new THREE.Vector3(0, 19, CANNON_Z + 9), camLook = new THREE.Vect
 const cv = $('c');
 cv.addEventListener('pointerdown', (e) => {
   audioInit();
+  if (mode === 'village') { pickPad(e); return; }
   if (mode !== 'play') return;
   input.down = true; input.lastX = e.clientX; input.id = e.pointerId;
   try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
@@ -446,6 +454,13 @@ function on(id, fn) { $(id).addEventListener('click', () => { audioInit(); sfx.c
 on('play', () => startLevel(S.lv));
 on('toLevels', () => { buildGrid(); show('levels'); });
 on('toShop', () => { buildShop(); show('shop'); });
+on('toVillage', enterVillage);
+on('vBuy', buyBuilding);
+on('vCollect', collectMine);
+on('dClaim', claimDaily);
+on('mus', () => { S.music = S.music ? 0 : 1; save(); $('mus').style.opacity = S.music ? 1 : 0.45; });
+$('mus').style.opacity = S.music ? 1 : 0.45;
+for (const t of document.querySelectorAll('.tab')) t.addEventListener('click', () => { sfx.click(); shopTab = t.dataset.t; buildShop(); });
 for (const b of document.querySelectorAll('.back')) b.addEventListener('click', () => { sfx.click(); goHome(); });
 on('pauseBtn', pause);
 on('resume', () => { show('hud'); mode = 'play'; });
@@ -458,7 +473,54 @@ on('snd', () => { S.sound = S.sound ? 0 : 1; save(); $('snd').textContent = S.so
 $('snd').textContent = S.sound ? '🔊' : '🔇';
 
 function goHome() {
-  mode = 'menu'; clearLevel(); sim = null; applyTheme(Math.floor((S.lv - 1) / 5) % 4); show('home');
+  mode = 'menu'; clearLevel(); sim = null; applyTheme(Math.floor((S.lv - 1) / 5) % 4); show('home'); checkDaily();
+}
+function enterVillage() {
+  mode = 'village'; clearLevel(); sim = null; applyTheme(0);
+  if (S.b.mine && !S.mineT) { S.mineT = Date.now(); save(); }
+  refreshVillage(); refreshMineBtn(); selPad = null;
+  for (const p of pads) p.userData.pad.material.color.setHex(0xc9b48f);
+  $('vPanel').style.display = 'none'; $('vHint').style.display = 'block';
+  show('village');
+}
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function pickPad(e) {
+  ndc.set((e.clientX / vw) * 2 - 1, -(e.clientY / vh) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  const hit = ray.intersectObjects(pads, true)[0];
+  if (!hit) return;
+  let o = hit.object; while (o && !pads.includes(o)) o = o.parent;
+  if (o) { sfx.click(); $('vHint').style.display = 'none'; selectPad(o); }
+}
+function buyBuilding() {
+  if (!selPad) return;
+  const k = selPad.userData.b.k, lv = S.b[k];
+  if (lv >= 5 || S.coins < BCOST[lv]) return;
+  if (k === 'mine') { S.coins += mineStored(); S.mineT = Date.now(); }
+  S.coins -= BCOST[lv]; S.b[k] = lv + 1; save();
+  refreshVillage(); selectPad(selPad); refreshCoins(); refreshMineBtn(); sfx.coin(); vib(30);
+  const p = selPad.position; burst(VX + p.x, 2, p.z, 40, 2, 6);
+}
+function collectMine() {
+  const v = mineStored(); if (v < 1) return;
+  S.coins += v; S.mineT = Date.now(); save(); refreshCoins(); refreshMineBtn(); sfx.coin();
+  const p = pads[0].position; burst(VX + p.x, 2, p.z, 30, 2, 6);
+}
+const DAILY = [50, 75, 100, 150, 200, 300, 500];
+function dayStr(d) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+function checkDaily() {
+  const today = dayStr(new Date());
+  if (S.daily.last === today) return;
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  if (S.daily.last !== dayStr(y)) S.daily.n = 0;
+  const n = S.daily.n % 7;
+  $('days').innerHTML = DAILY.map((c, i) => `<div class="${i < n ? 'got' : i === n ? 'today' : ''}">Day ${i + 1}<span class="coin"></span>${c}</div>`).join('');
+  show('daily');
+}
+function claimDaily() {
+  const today = dayStr(new Date()); if (S.daily.last === today) { show('home'); return; }
+  const n = S.daily.n % 7; S.coins += DAILY[n]; S.daily = { n: S.daily.n + 1, last: today }; save();
+  sfx.coin(); show('home');
 }
 
 function buildGrid() {
@@ -481,7 +543,24 @@ const UPS = [
   { k: 'income', ic: '💰', name: 'Income', desc: '+20% coins per level' },
 ];
 function upCost(lv) { return Math.round(60 * Math.pow(1.75, lv)); }
+let shopTab = 'ups';
+function buildSkins() {
+  const box = $('ups'); box.innerHTML = '';
+  for (const k of SKINS) {
+    const own = S.owned.includes(k.id), sel = S.skin === k.id, col = '#' + k.c.toString(16).padStart(6, '0');
+    const d = document.createElement('div'); d.className = 'up' + (sel ? ' sel' : '');
+    d.innerHTML = `<div class="sw" style="background:radial-gradient(circle at 35% 30%,#fff8,${col} 55%)"></div><div class="tx"><b>${k.name}</b><small>${own ? (sel ? 'Equipped' : 'Owned') : 'Gumli color'}</small></div>
+      <button class="btn ${sel ? 'd' : own ? 'g' : 'o'}" ${sel || (!own && S.coins < k.cost) ? 'disabled' : ''}>${sel ? 'IN USE' : own ? 'USE' : `<span class="coin"></span>${fmt(k.cost)}`}</button>`;
+    d.querySelector('button').addEventListener('click', () => {
+      if (!S.owned.includes(k.id)) { if (S.coins < k.cost) return; S.coins -= k.cost; S.owned.push(k.id); sfx.coin(); }
+      S.skin = k.id; save(); applySkin(); buildShop(); refreshCoins();
+    });
+    box.appendChild(d);
+  }
+}
 function buildShop() {
+  for (const t of document.querySelectorAll('.tab')) t.classList.toggle('on', t.dataset.t === shopTab);
+  if (shopTab === 'skins') return buildSkins();
   const box = $('ups'); box.innerHTML = '';
   for (const u of UPS) {
     const lv = S.up[u.k], maxed = lv >= 10, cost = upCost(lv);
@@ -495,6 +574,151 @@ function buildShop() {
     box.appendChild(d);
   }
 }
+
+
+// ---------- skins ----------
+const SKINS = [
+  { id: 'mint', name: 'Mint', c: 0x34e3b0, cost: 0 },
+  { id: 'bubble', name: 'Bubblegum', c: 0xff7fc8, cost: 400 },
+  { id: 'lemon', name: 'Lemon', c: 0xffe04d, cost: 900 },
+  { id: 'sky', name: 'Sky', c: 0x4cc3ff, cost: 1600 },
+  { id: 'lava', name: 'Lava', c: 0xff6a2b, cost: 2800 },
+  { id: 'snow', name: 'Snowball', c: 0xf2f6ff, cost: 4000 },
+  { id: 'gold', name: 'Golden', c: 0xffc21f, cost: 6000 },
+];
+function applySkin() {
+  const sk = SKINS.find(k => k.id === S.skin) || SKINS[0];
+  pBody.material.color.setHex(sk.c); cannon.userData.mint.color.setHex(sk.c);
+  FXC[0] = [((sk.c >> 16) & 255) / 255, ((sk.c >> 8) & 255) / 255, (sk.c & 255) / 255];
+}
+applySkin();
+
+// ---------- village (base building) ----------
+const VX = 140;
+const BLD = [
+  { k: 'mine', name: 'Gold Mine', ic: '⛏️', pos: [-4.6, -4.2], desc: (l) => `Makes ${MINE[l]} coins per hour (stores up to 8 h)` },
+  { k: 'hall', name: 'Champion Hall', ic: '👑', pos: [4.6, -4.2], desc: (l) => `Champions are ${25 * l}% stronger` },
+  { k: 'barracks', name: 'Barracks', ic: '🏕️', pos: [-4.6, 4.4], desc: (l) => `${12 * l} free Gumlis rush out at the start` },
+  { k: 'wall', name: 'Shield Wall', ic: '🛡️', pos: [4.6, 4.4], desc: (l) => `Blocks the first ${3 * l} Grumplings that reach your line` },
+];
+const MINE = [0, 30, 70, 130, 220, 350];
+const BCOST = [150, 400, 900, 2000, 4500];
+const village = new THREE.Group(); village.position.set(VX, 0, 0); scene.add(village);
+{
+  const island = new THREE.Mesh(new THREE.CylinderGeometry(13, 11, 2.4, 40), lam(0x78c95f)); island.position.y = -1.2; village.add(island);
+  const dirt = new THREE.Mesh(new THREE.CylinderGeometry(13.05, 11.05, 1.4, 40, 1, true), lam(0x9a6a45)); dirt.position.y = -1.7; village.add(dirt);
+  const path = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.05, 20), lam(0xf1e2c4)); path.position.y = 0.02; village.add(path);
+  const path2 = new THREE.Mesh(new THREE.BoxGeometry(18, 0.05, 2.2), lam(0xf1e2c4)); path2.position.y = 0.03; village.add(path2);
+  // big Gumli statue in the middle
+  const st = new THREE.Group();
+  const ped = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.5, 0.8, 16), lam(0xd9d2e8)); ped.position.y = 0.4; st.add(ped);
+  const bod = new THREE.Mesh(new THREE.SphereGeometry(1.1, 20, 16), cannon.userData.mint); bod.scale.set(1, 1.15, 1); bod.position.y = 2; st.add(bod);
+  for (const x of [-0.38, 0.38]) { const e = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), lam(0x1c1030)); e.position.set(x, 2.25, 0.98); st.add(e); }
+  const spr = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.6, 8), lam(0x2fae4f)); spr.position.set(0, 3.4, 0); spr.rotation.z = 0.3; st.add(spr);
+  village.add(st); village.userData.statue = st;
+  const tg = new THREE.IcosahedronGeometry(1.2, 0), tm = lam(0x3f9e4a, { flatShading: true });
+  for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283 + 0.3, t = new THREE.Mesh(tg, tm); t.position.set(Math.cos(a) * 11, 1, Math.sin(a) * 11 - 0.5); t.scale.setScalar(0.8 + (i % 3) * 0.2); village.add(t); }
+}
+const pads = [];
+for (const b of BLD) {
+  const g = new THREE.Group(); g.position.set(b.pos[0], 0, b.pos[1]);
+  const pad = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.25, 5.2), lam(0xc9b48f)); pad.position.y = 0.12; g.add(pad);
+  const L = label(256, 128, 1.6); L.sp.position.set(0, 1.4, 0); g.add(L.sp);
+  const model = new THREE.Group(); g.add(model);
+  g.userData = { b, pad, L, model, lv: -1 };
+  village.add(g); pads.push(g);
+}
+function mk(geo, col, x, y, z, o = {}) { const m = new THREE.Mesh(geo, lam(col, o)); m.position.set(x, y, z); return m; }
+function buildModel(g) {
+  const { b, model } = g.userData; const lv = S.b[b.k];
+  for (const c of [...model.children]) { model.remove(c); c.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) o.material.dispose(); }); }
+  g.userData.lv = lv;
+  if (lv <= 0) { g.userData.L.sp.visible = true; drawText(g.userData.L, '+ ' + BCOST[0], '#ffd23d', '#1c1030'); return; }
+  g.userData.L.sp.visible = false;
+  const s = 0.95 + lv * 0.08;
+  if (b.k === 'mine') {
+    model.add(mk(new THREE.ConeGeometry(2, 2.6, 6), 0x8a7a6a, 0, 1.3, -0.6, { flatShading: true }));
+    model.add(mk(new THREE.BoxGeometry(1.1, 1.3, 0.4), 0x1c1030, 0, 0.7, 1.05));
+    for (let i = 0; i < lv + 1; i++) model.add(mk(new THREE.OctahedronGeometry(0.35), 0xffd23d, -1.4 + i * 0.6, 0.35, 1.6, { emissive: 0xffa000, emissiveIntensity: 0.3 }));
+    model.add(mk(new THREE.BoxGeometry(1.2, 0.6, 0.8), 0x8a5a3c, 1.5, 0.45, 1.4));
+  } else if (b.k === 'hall') {
+    model.add(mk(new THREE.BoxGeometry(3.2, 2.4, 2.6), 0xf4f0ff, 0, 1.2, 0));
+    { const m_ = mk(new THREE.ConeGeometry(2.4, 1.8, 4), 0x2fe0aa, 0, 3.3, 0); m_.rotation.y = Math.PI / 4; model.add(m_); }
+    model.add(mk(new THREE.CylinderGeometry(0.5, 0.42, 0.45, 6, 1, true), 0xffd23d, 0, 4.4, 0, { side: THREE.DoubleSide }));
+    model.add(mk(new THREE.BoxGeometry(0.9, 1.3, 0.1), 0x1c1030, 0, 0.65, 1.31));
+  } else if (b.k === 'barracks') {
+    for (const x of [-1, 1]) { { const m_ = mk(new THREE.ConeGeometry(1.3, 2.2, 4), x < 0 ? 0xff7fc8 : 0x4cc3ff, x * 1.1, 1.1, 0); m_.rotation.y = Math.PI / 4; model.add(m_); } }
+    model.add(mk(new THREE.CylinderGeometry(0.06, 0.06, 3), 0x8a5a3c, 0, 1.5, -1.6));
+    model.add(mk(new THREE.BoxGeometry(1, 0.6, 0.05), 0x2fe0aa, 0.5, 2.7, -1.6));
+  } else {
+    for (let i = -2; i <= 2; i++) { model.add(mk(new THREE.BoxGeometry(0.95, 1.6, 1), 0xb8b0c8, i * 0.95, 0.8, 0.6)); if (i % 2 === 0) model.add(mk(new THREE.BoxGeometry(0.6, 0.5, 1), 0xb8b0c8, i * 0.95, 1.85, 0.6)); }
+    { const m_ = mk(new THREE.CylinderGeometry(0.8, 0.8, 0.15, 6), 0x4cc3ff, 0, 1.2, 1.15, { emissive: 0x2288ff, emissiveIntensity: 0.4 }); m_.rotation.x = Math.PI / 2; model.add(m_); }
+  }
+  model.scale.setScalar(s);
+}
+function refreshVillage() { for (const g of pads) if (g.userData.lv !== S.b[g.userData.b.k]) buildModel(g); }
+refreshVillage();
+function mineStored() {
+  const lv = S.b.mine; if (!lv) return 0;
+  const hrs = Math.min(8, Math.max(0, (Date.now() - (S.mineT || Date.now())) / 3600000));
+  return Math.floor(hrs * MINE[lv]);
+}
+let selPad = null;
+function selectPad(g) {
+  selPad = g; const b = g.userData.b, lv = S.b[b.k];
+  $('vName').textContent = `${b.ic} ${b.name}` + (lv ? `  ·  Lv ${lv}` : '');
+  $('vDesc').textContent = lv ? b.desc(lv) : 'Not built yet. ' + b.desc(1);
+  const btn = $('vBuy');
+  if (lv >= 5) { btn.innerHTML = 'MAX LEVEL'; btn.disabled = true; btn.className = 'btn d'; }
+  else { const c = BCOST[lv]; btn.innerHTML = `${lv ? 'UPGRADE' : 'BUILD'} <span class="coin"></span>${fmt(c)}`; btn.disabled = S.coins < c; btn.className = 'btn o'; }
+  if (lv < 5) $('vNext').textContent = 'Next: ' + b.desc(lv + 1); else $('vNext').textContent = '';
+  for (const p of pads) p.userData.pad.material.color.setHex(p === g ? 0x3ff0b8 : 0xc9b48f);
+  $('vPanel').style.display = 'block';
+}
+function refreshMineBtn() {
+  const v = mineStored(), b = $('vCollect');
+  b.style.display = S.b.mine ? 'flex' : 'none';
+  b.innerHTML = `COLLECT <span class="coin"></span>${fmt(v)}`; b.disabled = v < 1;
+}
+
+
+// ---------- tips & music ----------
+const TIPS = {
+  1: [[4, 'Shoot through gates to multiply them!']],
+  2: [[0.5, 'Bigger numbers make more Gumlis']],
+  3: [[0.5, 'Big Grumplings take many hits']],
+  4: [[0.5, 'Some gates move. Time your shots!']],
+  5: [[0.8, 'Stop the boss before it reaches your line!']],
+  6: [[0.5, 'Get stronger in the Shop and the Village']],
+};
+let tipIdx = 0, tipOff = 0;
+function tips() {
+  const list = TIPS[curLv]; const el = $('tip');
+  if (tipOff && sim.t > tipOff) { el.classList.remove('on'); tipOff = 0; }
+  if (!list || tipIdx >= list.length || sim.t < list[tipIdx][0]) return;
+  el.textContent = list[tipIdx][1]; el.classList.add('on'); tipOff = sim.t + 4; tipIdx++;
+}
+const NOTES = [0, 3, 5, 7, 10, 12, 10, 7];
+let musStep = 0, musNext = 0;
+function music() {
+  if (!S.music || !ac || ac.state !== 'running' || document.hidden) { musNext = 0; return; }
+  const t = ac.currentTime; if (!musNext || musNext < t) musNext = t + 0.05;
+  while (musNext < t + 0.3) {
+    const st = musStep++, beat = 0.2, root = [57, 53, 55, 52][(st >> 4) % 4];
+    const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+    try {
+      if (st % 2 === 0) note(hz(root - 12 + (st % 4 === 0 ? 0 : 7)), musNext, beat * 1.6, 'triangle', 0.045);
+      if (st % 4 !== 3) note(hz(root + 12 + NOTES[(st * 3) % 8]), musNext, beat * 0.8, 'square', 0.012);
+    } catch (e) { /* ignore */ }
+    musNext += beat;
+  }
+}
+function note(f, t, d, type, vol) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = type; o.frequency.value = f; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  o.connect(g); g.connect(ac.destination); o.start(t); o.stop(t + d + 0.02);
+}
+setInterval(music, 100);
 
 // ---------- main loop ----------
 const STEP = 1 / 60;
@@ -548,6 +772,8 @@ function tick(dt, draw = true) {
     cu.barrel.position.z = -1.0 + cu.recoil * 2.5;
     cannon.scale.set(1 + cu.recoil * 0.4, 1 - cu.recoil * 0.3, 1 + cu.recoil * 0.4);
     const ch = document.querySelector('#champ i'); if (ch) ch.style.width = Math.min(100, sim.champProgress() * 100) + '%';
+    const sp = $('shieldPill'); if (sim.shieldMax > 0) { sp.style.display = 'flex'; $('shieldN').textContent = sim.shield; } else sp.style.display = 'none';
+    tips();
   } else {
     menuT += dt;
   }
@@ -556,12 +782,15 @@ function tick(dt, draw = true) {
   // camera
   shake = Math.max(0, shake - dt * 1.6);
   const s = shake * shake * 1.2;
-  if (mode === 'menu') {
+  if (mode === 'village') {
+    camera.position.set(VX + Math.sin(menuT * 0.2) * 1.2, 19, 16.5); camera.lookAt(VX, 0, 1.2);
+    village.userData.statue.position.y = Math.abs(Math.sin(menuT * 2)) * 0.3;
+  } else if (mode === 'menu') {
     camera.position.set(Math.sin(menuT * 0.15) * 5, 17, CANNON_Z + 8);
   } else {
     camera.position.set(camBase.x + (Math.random() - 0.5) * s, camBase.y + (Math.random() - 0.5) * s, camBase.z);
   }
-  camera.lookAt(camLook);
+  if (mode !== 'village') camera.lookAt(camLook);
   if (draw) renderer.render(scene, camera);
 }
 const t0 = performance.now();
@@ -569,11 +798,16 @@ function now() { return (performance.now() - t0) / 1000; }
 applyTheme(Math.floor((S.lv - 1) / 5) % 4);
 refreshCoins();
 requestAnimationFrame(frame);
+if (!TEST) checkDaily();
+if ('serviceWorker' in navigator && location.protocol === 'https:' && /github\.io$/.test(location.hostname)) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
 
 // test hooks (only with ?test in the URL)
 if (TEST) {
   window.GR = {
     start: (n) => startLevel(n), get sim() { return sim; }, get mode() { return mode; }, S,
-    tick: (dt, d) => tick(dt, d !== false), hold: (v) => { input.down = v; }, setX: (x) => { if (sim) sim.cx = x; },
+    tick: (dt, d) => tick(dt, d !== false),
+    padXY: (i) => { const v = new THREE.Vector3(); pads[i].getWorldPosition(v); v.y = 0.5; v.project(camera); return [(v.x + 1) / 2 * vw, (1 - v.y) / 2 * vh]; }, hold: (v) => { input.down = v; }, setX: (x) => { if (sim) sim.cx = x; },
   };
 }

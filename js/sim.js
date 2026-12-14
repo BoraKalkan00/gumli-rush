@@ -1,4 +1,5 @@
 // Gumli Rush — pure game simulation (no rendering). Runs in browser and in Node for balance tests.
+import { TUNE } from './tune.js';
 export const HALF = 7, CANNON_Z = 16, LINE_Z = 13.8, BASE_Z = -22, MAXP = 900, MAXE = 500;
 const GX0 = -9, GZ0 = -44, GCOLS = 18, GROWS = 76;
 
@@ -20,9 +21,9 @@ export function genLevel(n) {
   const r = rng(n * 7919 + 13);
   const boss = isBoss(n);
   const L = { n, boss };
-  const hp = Math.round(450 + n * 160 + Math.pow(n, 1.5) * 25);
+  const hp = Math.round((1500 + Math.min(n, 20) * 500 + Math.max(0, n - 20) * 230) * (TUNE[n - 1] || TUNE[TUNE.length - 1] || 1) * (genLevel.scale || 1));
   L.baseHP = boss ? 0 : hp;
-  L.bossHP = boss ? Math.round(hp * (n <= 10 ? 0.55 : 0.5)) : 0;
+  L.bossHP = boss ? Math.round(hp * (n <= 5 ? 0.28 : 0.6)) : 0;
   L.rate = Math.min(0.7 + n * 0.32, 10);
   L.burstEvery = Math.max(8 - n * 0.12, 4);
   L.burstCount = Math.min(4 + Math.floor(n * 1.6), 60);
@@ -30,7 +31,7 @@ export function genLevel(n) {
   L.bruteHP = 6 + Math.floor(n / 3);
   if (boss) { L.rate *= 0.6; L.burstCount = Math.round(L.burstCount * 0.6); }
   if (n <= 2) { L.rate *= 0.55; L.burstCount = n === 1 ? 0 : 4; }
-  L.par = 24 + n * 0.9;
+  L.par = 24 + n * 0.85;
   L.theme = Math.floor((n - 1) / 5) % 4;
 
   const nRows = Math.min(2 + Math.floor((n + 1) / 4), 5);
@@ -44,21 +45,26 @@ export function genLevel(n) {
     if (best) return n >= 3 && r() < 0.5 ? (n >= 12 && r() < 0.4 ? ['x', 4] : ['x', 3]) : ['x', 2];
     return pool[Math.floor(r() * pool.length)];
   };
+  let chainX = (r() - 0.5) * 5; // gates chain along a path the player can follow
   for (let i = 0; i < nRows; i++) {
     const z = nRows === 1 ? 0 : zTop - (i * (zTop - zBot)) / (nRows - 1);
     const pattern = r();
     if (n <= 2 || pattern < 0.4) {
       const w = 5.2 + r() * 1.2;
-      const [op, val] = mult(i === 0);
-      const g = { op, val, w, z, x0: (r() - 0.5) * (2 * HALF - w - 1) };
-      if (n >= 4 && r() < 0.45) { g.amp = HALF - w / 2 - 0.3 - Math.abs(g.x0) * 0.2; g.sp = 0.5 + r() * 0.7; g.ph = r() * 6.28; g.x0 *= 0.2; }
+      const [op, val] = mult(i === 0 || n <= 2);
+      const lim = HALF - w / 2 - 0.2;
+      const x0 = Math.max(-lim, Math.min(lim, chainX + (r() - 0.5) * 3));
+      const g = { op, val, w, z, x0 };
+      if (n >= 4 && r() < 0.45) { g.amp = Math.min(lim, 1.5 + r() * 2.5); g.sp = 0.5 + r() * 0.7; g.ph = r() * 6.28; g.x0 = Math.max(-lim + g.amp, Math.min(lim - g.amp, x0)) || 0; }
+      chainX = g.x0;
       gates.push(g);
     } else {
       const w = 4.6 + r() * 0.8;
       const a = mult(true), b = mult(false);
-      const flip = r() < 0.5;
-      gates.push({ op: a[0], val: a[1], w, z, x0: flip ? -3.6 : 3.6 });
-      gates.push({ op: b[0], val: b[1], w, z, x0: flip ? 3.6 : -3.6 });
+      const bestLeft = chainX < 0 ? r() < 0.75 : r() < 0.25;
+      gates.push({ op: a[0], val: a[1], w, z, x0: bestLeft ? -3.6 : 3.6 });
+      gates.push({ op: b[0], val: b[1], w, z, x0: bestLeft ? 3.6 : -3.6 });
+      chainX = bestLeft ? -3.6 : 3.6;
     }
   }
   gates.forEach((g, i) => { g.id = i; g.x = g.x0; g.amp = g.amp || 0; g.sp = g.sp || 0; g.ph = g.ph || 0; });
@@ -84,6 +90,9 @@ export function createSim(L, up = {}) {
     boss: L.boss ? { x: 0, z: BASE_Z + 6, hp: L.bossHP, max: L.bossHP, r: 2.7, hit: 0 } : null,
     spawnAcc: 0, burstT: 8, bruteT: L.bruteEvery || 0,
     events: [],
+    shield: Math.max(0, (up.wall | 0) * 3), shieldMax: Math.max(0, (up.wall | 0) * 3),
+    champMul: 1 + 0.25 * Math.max(0, up.hall | 0),
+    reserve: Math.max(0, (up.barracks | 0) * 12),
   };
   const P = s.P, E = s.E;
   const head = new Int32Array(GCOLS * GROWS), next = new Int32Array(MAXP);
@@ -106,7 +115,7 @@ export function createSim(L, up = {}) {
   function spawnP(x, z, t, m) {
     if (P.n >= MAXP) return -1;
     const i = P.n++;
-    P.x[i] = Math.max(-HALF + 0.45, Math.min(HALF - 0.45, x)); P.z[i] = z; P.t[i] = t; P.hp[i] = t === 1 ? 14 : 1; P.m[i] = m; P.ph[i] = r() * 6.28;
+    P.x[i] = Math.max(-HALF + 0.45, Math.min(HALF - 0.45, x)); P.z[i] = z; P.t[i] = t; P.hp[i] = t === 1 ? Math.round(14 * s.champMul) : 1; P.m[i] = m; P.ph[i] = r() * 6.28;
     return i;
   }
   function spawnE(x, z, t) {
@@ -138,6 +147,10 @@ export function createSim(L, up = {}) {
       if (g.amp) g.x = Math.max(-HALF + g.w / 2, Math.min(HALF - g.w / 2, g.x0 + Math.sin(s.t * g.sp + g.ph) * g.amp));
     }
     s.cx = Math.max(-HALF + 0.8, Math.min(HALF - 0.8, s.cx));
+    if (s.reserve > 0 && s.t > 0.3) {
+      const k = Math.min(s.reserve, 2); s.reserve -= k;
+      for (let j = 0; j < k; j++) spawnP((r() - 0.5) * 10, CANNON_Z - 2 - r(), 0, 0);
+    }
     s.fireT -= dt;
     if (s.firing && s.fireT <= 0) { s.fireT = s.interval; shoot(); }
 
@@ -175,14 +188,14 @@ export function createSim(L, up = {}) {
       if (boss && boss.hp > 0) {
         const dx = x - boss.x, dz = z - boss.z, rr = boss.r + (champ ? 0.8 : 0.4);
         if (dx * dx + dz * dz < rr * rr) {
-          const dmg = champ ? 14 : 1;
+          const dmg = champ ? Math.round(14 * s.champMul) : 1;
           boss.hp -= dmg; boss.hit = 0.12; P.hp[i] = 0;
           ev({ k: 'bosshit', x, z, d: dmg });
           continue;
         }
       }
       if (!boss && z <= BASE_Z + 3.4) {
-        const dmg = champ ? 14 : 1;
+        const dmg = champ ? Math.round(14 * s.champMul) : 1;
         s.baseHP -= dmg; P.hp[i] = 0;
         ev({ k: 'basehit', x, z, d: dmg });
       }
@@ -194,10 +207,13 @@ export function createSim(L, up = {}) {
       E.z[i] += (E.t[i] === 1 ? 1.8 : 2.9) * dt;
       const tx = steerTarget(E.x[i], E.z[i], 1, pRowN, pRowX);
       E.x[i] += Math.max(-2.2 * dt, Math.min(2.2 * dt, tx - E.x[i]));
-      if (E.z[i] >= LINE_Z) { s.state = 'lose'; ev({ k: 'breach', x: E.x[i] }); }
+      if (E.z[i] >= LINE_Z) {
+        if (s.shield > 0) { s.shield -= E.t[i] === 1 ? Math.min(s.shield, 3) : 1; E.hp[i] = 0; ev({ k: 'shield', x: E.x[i] }); }
+        else { s.state = 'lose'; ev({ k: 'breach', x: E.x[i] }); }
+      }
     }
     if (boss && boss.hp > 0) {
-      boss.z += 0.4 * dt; boss.hit = Math.max(0, boss.hit - dt);
+      boss.z += 0.34 * dt; boss.hit = Math.max(0, boss.hit - dt);
       if (boss.z + boss.r >= LINE_Z) { s.state = 'lose'; ev({ k: 'breach', x: boss.x }); }
     }
 
