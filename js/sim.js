@@ -1,6 +1,6 @@
 // Gumli Rush — pure game simulation (no rendering). Runs in browser and in Node for balance tests.
 import { TUNE } from './tune.js';
-export const HALF = 7, CANNON_Z = 16, LINE_Z = 13.8, BASE_Z = -22, MAXP = 900, MAXE = 500;
+export const HALF = 7, CANNON_Z = 16, LINE_Z = 13.8, BASE_Z = -22, MAXP = 1500, MAXE = 800;
 const GX0 = -9, GZ0 = -44, GCOLS = 18, GROWS = 76;
 
 export function rng(seed) {
@@ -60,15 +60,26 @@ export function genLevel(n) {
       gates.push(g);
     } else {
       const w = 4.6 + r() * 0.8;
-      const a = mult(true), b = mult(false);
+      const a = mult(true), b = n >= 6 && r() < 0.45 ? (r() < 0.5 ? ['-', 8 + n * 2] : ['/', 2]) : mult(false);
       const bestLeft = chainX < 0 ? r() < 0.75 : r() < 0.25;
       gates.push({ op: a[0], val: a[1], w, z, x0: bestLeft ? -3.6 : 3.6 });
       gates.push({ op: b[0], val: b[1], w, z, x0: bestLeft ? 3.6 : -3.6 });
       chainX = bestLeft ? -3.6 : 3.6;
     }
   }
-  gates.forEach((g, i) => { g.id = i; g.x = g.x0; g.amp = g.amp || 0; g.sp = g.sp || 0; g.ph = g.ph || 0; });
+  gates.forEach((g, i) => { g.id = i; g.x = g.x0; g.amp = g.amp || 0; g.sp = g.sp || 0; g.ph = g.ph || 0; g.left = g.op === '-' ? g.val : 0; g.cnt = 0; });
   L.gates = gates;
+  // spinning blades between gate rows
+  L.blades = [];
+  if (n >= 8 && nRows >= 2) {
+    const nb = n >= 16 && r() < 0.5 ? 2 : r() < 0.55 ? 1 : 0;
+    for (let k = 0; k < nb; k++) {
+      const row = Math.floor(r() * (nRows - 1));
+      const z = zTop - ((row + 0.5) * (zTop - zBot)) / (nRows - 1);
+      L.blades.push({ x0: 0, x: 0, z, amp: 3.5 + r() * 1.5, sp: 0.7 + r() * 0.6, ph: r() * 6.28, r: 1.15, a: 0 });
+    }
+  }
+  L.runners = n >= 10 ? Math.min(0.12 + (n - 10) * 0.01, 0.3) : 0;
   return L;
 }
 
@@ -85,7 +96,7 @@ export function createSim(L, up = {}) {
     multi: lvUp('multi') * 0.08,
     champNeed: Math.max(18, 42 - lvUp('champ') * 3),
     P: pool(MAXP), E: pool(MAXE),
-    gates: L.gates.map(g => Object.assign({}, g)),
+    gates: L.gates.map(g => Object.assign({}, g)), blades: L.blades.map(b => Object.assign({}, b)),
     baseHP: L.baseHP, baseMax: L.baseHP,
     boss: L.boss ? { x: 0, z: BASE_Z + 6, hp: L.bossHP, max: L.bossHP, r: 2.7, hit: 0 } : null,
     spawnAcc: 0, burstT: 8, bruteT: L.bruteEvery || 0,
@@ -146,6 +157,7 @@ export function createSim(L, up = {}) {
     for (const g of s.gates) {
       if (g.amp) g.x = Math.max(-HALF + g.w / 2, Math.min(HALF - g.w / 2, g.x0 + Math.sin(s.t * g.sp + g.ph) * g.amp));
     }
+    for (const b of s.blades) { b.x = b.x0 + Math.sin(s.t * b.sp + b.ph) * b.amp; b.a += dt * 9; }
     s.cx = Math.max(-HALF + 0.8, Math.min(HALF - 0.8, s.cx));
     if (s.reserve > 0 && s.t > 0.3) {
       const k = Math.min(s.reserve, 2); s.reserve -= k;
@@ -175,15 +187,34 @@ export function createSim(L, up = {}) {
       for (let gi = 0; gi < s.gates.length; gi++) {
         const g = s.gates[gi];
         const bit = 1 << gi;
-        if (pz > g.z && z <= g.z && (P.m[i] & bit) === 0 && Math.abs(x - g.x) < g.w / 2) {
+        if (!g.dead && pz > g.z && z <= g.z && (P.m[i] & bit) === 0 && Math.abs(x - g.x) < g.w / 2) {
           P.m[i] |= bit;
+          if (g.op === '-') {
+            if (champ) { g.left = 0; } else { g.left--; P.hp[i] = 0; }
+            ev({ k: 'absorb', g: gi, x, z });
+            if (g.left <= 0) { g.dead = true; ev({ k: 'gatebreak', g: gi }); }
+            if (P.hp[i] <= 0) break;
+            continue;
+          }
+          if (g.op === '/') {
+            g.cnt++;
+            if (!champ && g.cnt % 2 === 0) { P.hp[i] = 0; ev({ k: 'absorb', g: gi, x, z }); break; }
+            continue;
+          }
           let extra = g.op === 'x' ? g.val - 1 : g.val;
           if (champ) extra *= 3;
+          let made = 0;
           for (let k = 0; k < extra; k++) {
-            spawnP(x + (r() - 0.5) * 1.4, z - 0.15 - r() * 0.9, 0, P.m[i]);
+            if (spawnP(x + (r() - 0.5) * 1.4, z - 0.15 - r() * 0.9, 0, P.m[i]) >= 0) made++;
           }
-          ev({ k: 'gate', g: gi });
+          ev({ k: 'gate', g: gi, n: made });
         }
+      }
+      if (P.hp[i] <= 0) continue;
+      if (!champ) {
+        let cut = false;
+        for (const b of s.blades) { const dx = x - b.x, dz = z - b.z; if (dx * dx + dz * dz < b.r * b.r) { cut = true; break; } }
+        if (cut) { P.hp[i] = 0; ev({ k: 'pop', x, z, c: 0 }); ev({ k: 'blade', x, z }); continue; }
       }
       if (boss && boss.hp > 0) {
         const dx = x - boss.x, dz = z - boss.z, rr = boss.r + (champ ? 0.8 : 0.4);
@@ -204,7 +235,9 @@ export function createSim(L, up = {}) {
     // enemies
     for (let i = 0; i < E.n; i++) {
       if (E.hp[i] <= 0) continue;
-      E.z[i] += (E.t[i] === 1 ? 1.8 : 2.9) * dt;
+      E.z[i] += (E.t[i] === 1 ? 1.8 : E.t[i] === 2 ? 4.1 : 2.9) * dt;
+      for (const b of s.blades) { const dx = E.x[i] - b.x, dz = E.z[i] - b.z; if (dx * dx + dz * dz < b.r * b.r && E.t[i] !== 1) { E.hp[i] = 0; s.kills++; ev({ k: 'pop', x: E.x[i], z: E.z[i], c: 1 }); ev({ k: 'blade', x: E.x[i], z: E.z[i] }); break; } }
+      if (E.hp[i] <= 0) continue;
       const tx = steerTarget(E.x[i], E.z[i], 1, pRowN, pRowX);
       E.x[i] += Math.max(-2.2 * dt, Math.min(2.2 * dt, tx - E.x[i]));
       if (E.z[i] >= LINE_Z) {
@@ -256,7 +289,7 @@ export function createSim(L, up = {}) {
     // spawner
     if (s.t > 1.5) {
       s.spawnAcc += L.rate * dt;
-      while (s.spawnAcc >= 1) { s.spawnAcc -= 1; spawnE((r() - 0.5) * 2 * (HALF - 1), spawnZ(), 0); }
+      while (s.spawnAcc >= 1) { s.spawnAcc -= 1; spawnE((r() - 0.5) * 2 * (HALF - 1), spawnZ(), r() < L.runners ? 2 : 0); }
       s.burstT -= dt;
       if (s.burstT <= 0) {
         s.burstT = L.burstEvery;
@@ -292,6 +325,13 @@ export function createSim(L, up = {}) {
     A.n = j;
   }
 
+  s.revive = function () {
+    for (let i = 0; i < E.n; i++) if (E.z[i] > LINE_Z - 16) { E.hp[i] = 0; ev({ k: 'pop', x: E.x[i], z: E.z[i], c: E.t[i] === 1 ? 2 : 1 }); }
+    compact(E);
+    if (s.boss) s.boss.z = Math.max(BASE_Z + 4, s.boss.z - 12);
+    s.shield += 5; s.shieldMax = Math.max(s.shieldMax, s.shield);
+    s.state = 'play'; s.revived = true;
+  };
   s.stars = function () {
     if (s.state !== 'win') return 0;
     return s.t <= L.par ? 3 : s.t <= L.par * 1.4 ? 2 : 1;
