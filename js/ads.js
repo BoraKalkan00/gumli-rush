@@ -1,14 +1,15 @@
 // Ads: Google AdMob in the Android app (via @capacitor-community/admob), a short simulated ad on the web.
 // To go live, replace the TEST ids below with your own AdMob ad unit ids (and the app id in the build workflow).
+import { CFG } from './config.js';
+import { adEvent } from './analytics.js';
 export const ADS_CONFIG = {
   rewarded: 'ca-app-pub-3940256099942544/5224354917',      // Google test rewarded unit
   interstitial: 'ca-app-pub-3940256099942544/1033173712',  // Google test interstitial unit
   testing: true,
-  firstInterstitialLevel: 4, levelsBetween: 2, minGapSec: 75,
 };
 
 const plugin = () => (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob) || null;
-let ready = false, lastAd = 0, levelsSince = 0, busy = false;
+let ready = false, lastAd = 0, lastReward = 0, levelsSince = 0, busy = false, losses = 0;
 
 export async function initAds() {
   const A = plugin(); if (!A) return;
@@ -21,11 +22,11 @@ async function preload() {
 }
 
 // Resolves true only if the player watched the ad to the end.
-export function showRewarded() {
+export function showRewarded(placement = 'unknown') {
   if (busy) return Promise.resolve(false);
-  busy = true;
+  busy = true; adEvent('show', true, placement);
   const A = plugin();
-  const finish = (ok) => { busy = false; lastAd = Date.now() / 1000; levelsSince = 0; if (A) preload(); return ok; };
+  const finish = (ok) => { busy = false; lastAd = lastReward = Date.now() / 1000; levelsSince = 0; adEvent(ok ? 'reward' : 'fail', true, placement); if (A) preload(); return ok; };
   if (!A || !ready) return webAd(true).then(finish);
   return new Promise((resolve) => {
     let rewarded = false, settled = false; const subs = [];
@@ -45,12 +46,13 @@ export function showRewarded() {
 }
 
 // Called after each finished level; shows an interstitial when the pacing rules allow it.
-export function maybeInterstitial(level) {
-  levelsSince++;
+export function noteReward() { lastReward = Date.now() / 1000; }
+export function maybeInterstitial(level, lost = false) {
+  levelsSince++; losses = lost ? losses + 1 : 0;
   const now = Date.now() / 1000;
-  if (level < ADS_CONFIG.firstInterstitialLevel || levelsSince < ADS_CONFIG.levelsBetween || now - lastAd < ADS_CONFIG.minGapSec || busy) return Promise.resolve(false);
+  if (level < CFG.inter_first_level || levelsSince < CFG.inter_level_gap || now - lastAd < CFG.inter_min_sec || now - lastReward < CFG.inter_skip_after_reward_sec || losses >= CFG.inter_skip_after_losses || busy) return Promise.resolve(false);
   const A = plugin();
-  busy = true;
+  busy = true; adEvent('show', false, 'level_end');
   const finish = () => { busy = false; lastAd = Date.now() / 1000; levelsSince = 0; if (A) preload(); return true; };
   if (!A || !ready) return webAd(false).then(finish);
   return A.showInterstitial().catch(() => {}).then(finish);

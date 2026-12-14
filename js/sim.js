@@ -104,6 +104,7 @@ export function createSim(L, up = {}) {
     shield: Math.max(0, (up.wall | 0) * 3), shieldMax: Math.max(0, (up.wall | 0) * 3),
     champMul: 1 + 0.25 * Math.max(0, up.hall | 0),
     reserve: Math.max(0, (up.barracks | 0) * 12),
+    cap: Math.max(200, Math.min(MAXP, up.cap || MAXP)),
   };
   const P = s.P, E = s.E;
   const head = new Int32Array(GCOLS * GROWS), next = new Int32Array(MAXP);
@@ -124,7 +125,7 @@ export function createSim(L, up = {}) {
   const ev = (e) => { if (s.events.length < 3000) s.events.push(e); };
 
   function spawnP(x, z, t, m) {
-    if (P.n >= MAXP) return -1;
+    if (P.n >= s.cap) return -1;
     const i = P.n++;
     P.x[i] = Math.max(-HALF + 0.45, Math.min(HALF - 0.45, x)); P.z[i] = z; P.t[i] = t; P.hp[i] = t === 1 ? Math.round(14 * s.champMul) : 1; P.m[i] = m; P.ph[i] = r() * 6.28;
     return i;
@@ -325,11 +326,11 @@ export function createSim(L, up = {}) {
     A.n = j;
   }
 
-  s.revive = function () {
+  s.revive = function (shield = 5) {
     for (let i = 0; i < E.n; i++) if (E.z[i] > LINE_Z - 16) { E.hp[i] = 0; ev({ k: 'pop', x: E.x[i], z: E.z[i], c: E.t[i] === 1 ? 2 : 1 }); }
     compact(E);
     if (s.boss) s.boss.z = Math.max(BASE_Z + 4, s.boss.z - 12);
-    s.shield += 5; s.shieldMax = Math.max(s.shieldMax, s.shield);
+    s.shield += shield; s.shieldMax = Math.max(s.shieldMax, s.shield);
     s.state = 'play'; s.revived = true;
   };
   s.stars = function () {

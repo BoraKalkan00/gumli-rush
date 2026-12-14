@@ -2,6 +2,8 @@ import * as THREE from '../lib/three.module.min.js';
 import { genLevel, createSim, isBoss, HALF, CANNON_Z, LINE_Z, BASE_Z, MAXP, MAXE } from './sim.js';
 import { createFX } from './fx.js';
 import { initAds, showRewarded, maybeInterstitial } from './ads.js';
+import { CFG, fetchRemote } from './config.js';
+import { initAnalytics, progression, design, adEvent, coins as trackCoins, fbEvent } from './analytics.js';
 const FXD = createFX();
 
 const $ = (id) => document.getElementById(id);
@@ -9,7 +11,7 @@ const TEST = /[?&]test/.test(location.search);
 
 // ---------- save ----------
 const KEY = 'gumli_rush_v1';
-const DEF = { lv: 1, stars: {}, coins: 0, up: { rate: 0, multi: 0, champ: 0, income: 0 }, b: { mine: 0, wall: 0, hall: 0, barracks: 0 }, mineT: 0, skin: 'mint', owned: ['mint'], daily: { n: 0, last: '' }, skinP: 0, freeT: 0, sound: 1, music: 1, tut: 0 };
+const DEF = { lv: 1, stars: {}, coins: 0, up: { rate: 0, multi: 0, champ: 0, income: 0 }, b: { mine: 0, wall: 0, hall: 0, barracks: 0 }, mineT: 0, skin: 'mint', owned: ['mint'], daily: { n: 0, last: '' }, skinP: 0, freeT: 0, tier: '', att: {}, tutG: 0, sound: 1, music: 1, tut: 0 };
 function load() {
   const d = JSON.parse(JSON.stringify(DEF));
   try {
@@ -24,6 +26,9 @@ function load() {
       if (Number.isFinite(s.mineT)) d.mineT = s.mineT;
       if (Number.isFinite(s.skinP)) d.skinP = Math.max(0, Math.min(100, s.skinP));
       if (Number.isFinite(s.freeT)) d.freeT = s.freeT;
+      if (['low', 'mid', 'high'].includes(s.tier)) d.tier = s.tier;
+      if (s.att && typeof s.att === 'object') d.att = s.att;
+      d.tutG = s.tutG ? 1 : 0;
       if (Array.isArray(s.owned)) d.owned = Array.from(new Set(['mint', ...s.owned.filter(x => typeof x === 'string')]));
       if (typeof s.skin === 'string' && d.owned.includes(s.skin)) d.skin = s.skin;
       if (s.daily && typeof s.daily === 'object') d.daily = { n: Math.max(0, s.daily.n | 0), last: String(s.daily.last || '') };
@@ -42,7 +47,11 @@ try {
   $('err').style.display = 'flex';
   throw e;
 }
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+// performance tiers: measured on the first levels, then kept (can drop during play)
+const TIERS = { high: { cap: 1500, pr: 2, sh: true, hp: 1 }, mid: { cap: 1000, pr: 1.5, sh: true, hp: 0.85 }, low: { cap: 650, pr: 1, sh: false, hp: 0.7 } };
+let tier = S.tier || 'high';
+function applyTier() { const T = TIERS[tier]; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, T.pr)); try { shadows.visible = T.sh; } catch (e) { /* not built yet */ } }
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, TIERS[tier].pr));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 400);
@@ -374,7 +383,7 @@ const sfx = {
 
 // ---------- game state ----------
 let sim = null, mode = 'menu', curLv = 1, shake = 0, input = { down: false, lastX: 0 }, resultShown = false, menuT = 0;
-let cheer = 0, combo = 0, comboT = 0, timeScale = 1, slowT = 0, winCam = 0, praiseLv = 0, peakArmy = 0, dmgAcc = 0, dmgT = 0, vibT = 0, lastReward = 0;
+let gateStats = {}, fpsAcc = 0, fpsN = 0, lowFpsT = 0, cheer = 0, combo = 0, comboT = 0, timeScale = 1, slowT = 0, winCam = 0, praiseLv = 0, peakArmy = 0, dmgAcc = 0, dmgT = 0, vibT = 0, lastReward = 0;
 const PRAISE = [[60, 'NICE!', '#3ff0b8'], [160, 'GREAT!', '#4cc3ff'], [320, 'AWESOME!', '#ffd23d'], [600, 'INCREDIBLE!', '#ff6bb0'], [1000, 'UNSTOPPABLE!', '#ff8a1a'], [1400, 'LEGENDARY!', '#ffffff']];
 const v3 = new THREE.Vector3();
 function toScreen(x, y, z) { v3.set(x, y, z).project(camera); return [(v3.x + 1) / 2 * vw, (1 - v3.y) / 2 * vh]; }
@@ -384,8 +393,12 @@ function startLevel(n) { FXD.transition(() => startLevelNow(n)); }
 function startLevelNow(n) {
   clearLevel();
   curLv = n;
+  genLevel.scale = CFG.difficulty_mult * TIERS[tier].hp;
   const L = genLevel(n);
-  sim = createSim(L, Object.assign({}, S.up, S.b));
+  sim = createSim(L, Object.assign({}, S.up, S.b, { cap: Math.min(CFG.max_units, TIERS[tier].cap) }));
+  S.att[n] = (S.att[n] | 0) + 1; save();
+  gateStats = {}; fpsAcc = 0; fpsN = 0;
+  progression('start', n, undefined, { attempt: S.att[n], tier });
   applyTheme(L.theme);
   levelGroup = new THREE.Group(); scene.add(levelGroup);
   gateObjs = sim.gates.map(buildGate);
@@ -429,18 +442,29 @@ function finish(win) {
   input.down = false; if (sim) sim.firing = false;
   if (win) {
     const stars = sim.stars();
-    const coins = Math.round((30 + curLv * 8) * (1 + 0.2 * S.up.income) * (1 + (stars - 1) * 0.25));
+    const coins = Math.round((30 + curLv * 8) * (1 + 0.2 * S.up.income) * (1 + (stars - 1) * 0.25) * CFG.coin_mult);
+    sendLevelEnd('complete', stars);
+    if (sim.revived) design('revive:win');
     const prev = S.stars[curLv] | 0; if (stars > prev) S.stars[curLv] = stars;
     if (curLv === S.lv) S.lv = curLv + 1;
-    const before = S.skinP; if (nextSkin()) S.skinP = Math.min(100, S.skinP + (isBoss(curLv) ? 50 : 34));
+    const before = S.skinP; if (nextSkin()) S.skinP = Math.min(100, S.skinP + (isBoss(curLv) ? Math.round(CFG.skin_per_win * 1.5) : CFG.skin_per_win));
     pend = { win: true, coins, stars, before, after: S.skinP, lv: curLv, claimed: false };
     save(); sfx.win(); vib(80);
     setTimeout(showWin, 1700);
   } else {
     sfx.lose(); vib([80, 60, 80]);
-    pend = { win: false, coins: 5 + curLv * 2, lv: curLv, claimed: false };
-    setTimeout(() => (sim && !sim.revived ? offerRevive() : showLose()), 900);
+    pend = { win: false, coins: Math.round((5 + curLv * 2) * CFG.coin_mult), lv: curLv, claimed: false };
+    sendLevelEnd('fail', 0);
+    setTimeout(() => (sim && !sim.revived && CFG.revive_enabled ? offerRevive() : showLose()), 900);
   }
+}
+function sendLevelEnd(result, stars) {
+  if (!sim) return;
+  progression(result, curLv, sim.t, { time_sec: Math.round(sim.t), army_peak: peakArmy, stars, attempt: S.att[curLv] | 0, revived: sim.revived ? 1 : 0, tier });
+  for (const k in gateStats) design('gate:' + k + ':pass', gateStats[k]);
+  design('level:army_peak', peakArmy);
+  if (fpsN > 0) { design('perf:fps', Math.round(fpsAcc / fpsN)); design('perf:tier:' + tier); }
+  if (curLv === 3 && result === 'complete') fbEvent('tutorial_complete');
 }
 function showWin() {
   if (!pend || !pend.win) return;
@@ -456,7 +480,8 @@ function showWin() {
     $('rSkinBar').style.transition = 'none'; $('rSkinBar').style.width = pend.before + '%'; $('rSkinPct').textContent = pend.before + '%';
     setTimeout(() => { $('rSkinBar').style.transition = ''; $('rSkinBar').style.width = pend.after + '%'; countUp($('rSkinPct'), pend.before, pend.after, 900, '', '%'); }, 1100);
   } else sk.style.display = 'none';
-  $('rX3').style.display = 'block'; $('rX3').innerHTML = `🎬 CLAIM <span class="coin" style="display:inline-block;width:22px;height:22px;vertical-align:-3px"></span>${pend.coins * 3}`;
+  $('rX3').style.display = 'block'; $('rX3').innerHTML = `🎬 CLAIM <span class="coin" style="display:inline-block;width:22px;height:22px;vertical-align:-3px"></span>${pend.coins * CFG.reward_mult}`;
+  adEvent('offer', true, 'x3');
   $('rNext').textContent = 'CONTINUE'; $('rNext').className = 'btn g';
   show('result'); FXD.confetti();
 }
@@ -478,6 +503,7 @@ function claim(mult, then) {
   if (!pend || pend.claimed) { if (then) then(); return; }
   pend.claimed = true;
   const add = pend.coins * mult, start = S.coins; S.coins += add; save();
+  trackCoins(true, add, 'level', mult > 1 ? 'level_x' + mult : 'level');
   const r = $('rCoins').getBoundingClientRect(), target = document.querySelector('#result .coins');
   if (target) target.textContent = fmt(start);
   sfx.coin();
@@ -487,12 +513,12 @@ function claim(mult, then) {
 }
 function afterWin(usedAd) {
   const go = () => {
-    if (!usedAd) maybeInterstitial(curLv).then(() => startLevel(curLv + 1)); else startLevel(curLv + 1);
+    if (!usedAd) maybeInterstitial(curLv, false).then(() => startLevel(curLv + 1)); else startLevel(curLv + 1);
   };
   if (S.skinP >= 100) {
     const ns = nextSkin();
     if (ns) {
-      S.owned.push(ns.id); S.skinP = 0; save();
+      S.owned.push(ns.id); S.skinP = 0; save(); design('skin:unlock:' + ns.id);
       $('nsBall').style.background = skinCss(ns); $('nsName').textContent = ns.name + ' Gumli';
       show('newskin'); FXD.confetti(); sfx.praise(3);
       $('nsUse').onclick = () => { sfx.click(); S.skin = ns.id; save(); applySkin(); go(); };
@@ -505,17 +531,18 @@ function afterWin(usedAd) {
 }
 let revTimer = 0;
 function offerRevive() {
-  show('revive'); let n = 5; $('revN').textContent = n; const ring = $('revRing');
+  show('revive'); let n = Math.max(2, Math.round(CFG.revive_sec)); adEvent('offer', true, 'revive'); design('revive:offer'); $('revN').textContent = n; const ring = $('revRing');
   ring.style.transition = 'none'; ring.style.strokeDashoffset = 0; void ring.offsetWidth;
-  ring.style.transition = 'stroke-dashoffset 5s linear'; ring.style.strokeDashoffset = 276.5;
+  ring.style.transition = `stroke-dashoffset ${n}s linear`; ring.style.strokeDashoffset = 276.5;
   clearInterval(revTimer);
   revTimer = setInterval(() => { n--; $('revN').textContent = Math.max(0, n); if (n <= 0) { clearInterval(revTimer); if ($('revive').classList.contains('on')) showLose(); } }, 1000);
 }
 function doRevive() {
   clearInterval(revTimer);
-  showRewarded().then((ok) => {
+  design('revive:accept');
+  showRewarded('revive').then((ok) => {
     if (!ok || !sim) { showLose(); return; }
-    sim.revive(); pend = null; resultShown = false; mode = 'play'; show('hud'); FXD.praise('REVIVED!', '#3ff0b8'); sfx.praise(2); shake = 0.4;
+    sim.revive(CFG.revive_shield); pend = null; resultShown = false; mode = 'play'; show('hud'); FXD.praise('REVIVED!', '#3ff0b8'); sfx.praise(2); shake = 0.4;
   });
 }
 function vib(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) { /* not supported */ } }
@@ -527,8 +554,8 @@ function handleEvents() {
     const e = evs[i];
     switch (e.k) {
       case 'pop': burst(e.x, 0.6, e.z, e.c === 2 ? 16 : e.c === 1 ? 5 : 3, e.c === 0 ? 0 : 1); sfx.pop(); break;
-      case 'gate': { const o = gateObjs[e.g]; if (o) { const u = o.userData; u.flash = 0.18; u.bounce = 0.22; u.acc += e.n || 0; } comboT = 0.8; sfx.gate(); haptic(8); break; }
-      case 'absorb': { const o = gateObjs[e.g]; if (o) { o.userData.flash = 0.15; const g = sim.gates[e.g]; if (g.op === '-') drawText(o.userData.L, gateText(g), '#ffffff', '#1c1030'); } burst(e.x, 1, e.z, 3, 5, 3); sfx.trap(); break; }
+      case 'gate': { const gg = sim.gates[e.g]; if (gg) { const key = gg.op === 'x' ? 'x' + gg.val : 'plus'; gateStats[key] = (gateStats[key] | 0) + 1; if (curLv === 1 && !S.tutG) { S.tutG = 1; save(); design('tutorial:step:2'); } } const o = gateObjs[e.g]; if (o) { const u = o.userData; u.flash = 0.18; u.bounce = 0.22; u.acc += e.n || 0; } comboT = 0.8; sfx.gate(); haptic(8); break; }
+      case 'absorb': { const ag = sim.gates[e.g]; if (ag) { const key = ag.op === '-' ? 'minus' : 'div'; gateStats[key] = (gateStats[key] | 0) + 1; } const o = gateObjs[e.g]; if (o) { o.userData.flash = 0.15; const g = sim.gates[e.g]; if (g.op === '-') drawText(o.userData.L, gateText(g), '#ffffff', '#1c1030'); } burst(e.x, 1, e.z, 3, 5, 3); sfx.trap(); break; }
       case 'gatebreak': { const o = gateObjs[e.g]; if (o) { o.userData.gone = 0.001; burst(o.position.x, 1.2, o.position.z, 40, 5, 7); } sfx.boom(); shake = Math.max(shake, 0.3); haptic(40, 0); break; }
       case 'blade': if (Math.random() < 0.5) burst(e.x, 0.9, e.z, 2, 6, 6); sfx.blade(); break;
       case 'shot': cannon.userData.recoil = 0.12; if (Math.random() < 0.3) sfx.shot(); break;
@@ -615,7 +642,7 @@ cv.addEventListener('pointerdown', (e) => {
   if (mode !== 'play') return;
   input.down = true; input.lastX = e.clientX; input.id = e.pointerId;
   try { cv.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
-  if (!S.tut) { S.tut = 1; save(); $('hint').style.display = 'none'; }
+  if (!S.tut) { S.tut = 1; save(); $('hint').style.display = 'none'; design('tutorial:step:1'); fbEvent('tutorial_begin'); }
 });
 cv.addEventListener('pointermove', (e) => {
   if (!input.down || mode !== 'play' || !sim) return;
@@ -651,14 +678,14 @@ on('pauseBtn', pause);
 on('resume', () => { show('hud'); mode = 'play'; });
 on('restart', () => startLevel(curLv));
 on('quit', goHome);
-on('rNext', () => { if (pend && pend.win) claim(1, () => afterWin(false)); else maybeInterstitial(curLv).then(() => startLevel(curLv)); });
-on('rX3', () => { if (!pend || pend.claimed) return; showRewarded().then((ok) => { if (ok) claim(3, () => afterWin(true)); }); });
+on('rNext', () => { if (pend && pend.win) claim(1, () => afterWin(false)); else maybeInterstitial(curLv, true).then(() => startLevel(curLv)); });
+on('rX3', () => { if (!pend || pend.claimed) return; design('reward:x3:accept'); showRewarded('x3').then((ok) => { if (ok) claim(CFG.reward_mult, () => afterWin(true)); }); });
 on('rRetry', () => claim(1, () => startLevel(curLv)));
 on('rHome', () => claim(1, goHome));
 on('revYes', doRevive);
 on('revNo', () => { clearInterval(revTimer); showLose(); });
-on('dClaim2', () => showRewarded().then((ok) => { if (ok) claimDaily(2); }));
-on('vCollect2', () => showRewarded().then((ok) => { if (ok) collectMine(2); }));
+on('dClaim2', () => showRewarded('daily_x2').then((ok) => { if (ok) claimDaily(2); }));
+on('vCollect2', () => showRewarded('mine_x2').then((ok) => { if (ok) collectMine(2); }));
 on('snd', () => { S.sound = S.sound ? 0 : 1; save(); $('snd').textContent = S.sound ? '🔊' : '🔇'; });
 $('snd').textContent = S.sound ? '🔊' : '🔇';
 
@@ -688,13 +715,13 @@ function buyBuilding() {
   const k = selPad.userData.b.k, lv = S.b[k];
   if (lv >= 5 || S.coins < BCOST[lv]) return;
   if (k === 'mine') { S.coins += mineStored(); S.mineT = Date.now(); }
-  S.coins -= BCOST[lv]; S.b[k] = lv + 1; save();
+  S.coins -= BCOST[lv]; S.b[k] = lv + 1; save(); trackCoins(false, BCOST[lv], 'building', k + '_' + (lv + 1));
   refreshVillage(); selectPad(selPad); refreshCoins(); refreshMineBtn(); sfx.coin(); vib(30);
   const p = selPad.position; burst(VX + p.x, 2, p.z, 40, 2, 6);
 }
 function collectMine(mult = 1) {
   const v = mineStored() * mult; if (v < 1) return;
-  S.coins += v; S.mineT = Date.now(); save(); refreshCoins(); refreshMineBtn(); sfx.coin();
+  S.coins += v; S.mineT = Date.now(); save(); refreshCoins(); refreshMineBtn(); sfx.coin(); trackCoins(true, v, 'mine', mult > 1 ? 'mine_x2' : 'mine');
   const p = pads[0].position; burst(VX + p.x, 2, p.z, 30, 2, 6);
 }
 const DAILY = [50, 75, 100, 150, 200, 300, 500];
@@ -705,12 +732,13 @@ function checkDaily() {
   const y = new Date(); y.setDate(y.getDate() - 1);
   if (S.daily.last !== dayStr(y)) S.daily.n = 0;
   const n = S.daily.n % 7;
+  adEvent('offer', true, 'daily_x2');
   $('days').innerHTML = DAILY.map((c, i) => `<div class="${i < n ? 'got' : i === n ? 'today' : ''}">Day ${i + 1}<span class="coin"></span>${c}</div>`).join('');
   show('daily');
 }
 function claimDaily(mult = 1) {
   const today = dayStr(new Date()); if (S.daily.last === today) { show('home'); return; }
-  const n = S.daily.n % 7; S.coins += DAILY[n] * (mult === 2 ? 2 : 1); S.daily = { n: S.daily.n + 1, last: today }; save();
+  const n = S.daily.n % 7; S.coins += DAILY[n] * (mult === 2 ? 2 : 1); trackCoins(true, DAILY[n] * (mult === 2 ? 2 : 1), 'daily', 'day' + (n + 1)); S.daily = { n: S.daily.n + 1, last: today }; save();
   sfx.coin(); show('home');
 }
 
@@ -733,7 +761,7 @@ const UPS = [
   { k: 'champ', ic: '👑', name: 'Champion', desc: 'Champion charges faster' },
   { k: 'income', ic: '💰', name: 'Income', desc: '+20% coins per level' },
 ];
-function upCost(lv) { return Math.round(60 * Math.pow(1.75, lv)); }
+function upCost(lv) { return Math.round(60 * Math.pow(1.75, lv) * CFG.upgrade_cost_mult); }
 let shopTab = 'ups';
 function buildSkins() {
   const box = $('ups'); box.innerHTML = '';
@@ -743,7 +771,7 @@ function buildSkins() {
     d.innerHTML = `<div class="sw" style="background:radial-gradient(circle at 35% 30%,#fff8,${col} 55%)"></div><div class="tx"><b>${k.name}</b><small>${own ? (sel ? 'Equipped' : 'Owned') : 'Gumli color'}</small></div>
       <button class="btn ${sel ? 'd' : own ? 'g' : 'o'}" ${sel || (!own && S.coins < k.cost) ? 'disabled' : ''}>${sel ? 'IN USE' : own ? 'USE' : `<span class="coin"></span>${fmt(k.cost)}`}</button>`;
     d.querySelector('button').addEventListener('click', () => {
-      if (!S.owned.includes(k.id)) { if (S.coins < k.cost) return; S.coins -= k.cost; S.owned.push(k.id); sfx.coin(); }
+      if (!S.owned.includes(k.id)) { if (S.coins < k.cost) return; S.coins -= k.cost; S.owned.push(k.id); sfx.coin(); trackCoins(false, k.cost, 'skin', k.id); design('skin:buy:' + k.id); }
       S.skin = k.id; save(); applySkin(); buildShop(); refreshCoins();
     });
     box.appendChild(d);
@@ -753,10 +781,11 @@ function buildShop() {
   for (const t of document.querySelectorAll('.tab')) t.classList.toggle('on', t.dataset.t === shopTab);
   if (shopTab === 'skins') return buildSkins();
   const box = $('ups'); box.innerHTML = '';
-  const wait = Math.max(0, 300 - (Date.now() - S.freeT) / 1000), gift = 100 + S.lv * 15;
+  const wait = Math.max(0, CFG.free_coins_cd_min * 60 - (Date.now() - S.freeT) / 1000), gift = 100 + S.lv * 15;
+  if (wait <= 0) adEvent('offer', true, 'free_coins');
   const fr = document.createElement('div'); fr.className = 'up';
   fr.innerHTML = `<div class="ic">🎁</div><div class="tx"><b>Free coins</b><small>${wait > 0 ? 'Ready in ' + Math.ceil(wait / 60) + ' min' : 'Watch a short video'}</small></div><button class="btn ad" ${wait > 0 ? 'disabled' : ''}>🎬 <span class="coin"></span>${fmt(gift)}</button>`;
-  fr.querySelector('button').addEventListener('click', () => showRewarded().then((ok) => { if (!ok) return; S.coins += gift; S.freeT = Date.now(); save(); sfx.coin(); buildShop(); refreshCoins(); }));
+  fr.querySelector('button').addEventListener('click', () => showRewarded('free_coins').then((ok) => { if (!ok) return; trackCoins(true, gift, 'reward', 'free_coins'); S.coins += gift; S.freeT = Date.now(); save(); sfx.coin(); buildShop(); refreshCoins(); }));
   box.appendChild(fr);
   for (const u of UPS) {
     const lv = S.up[u.k], maxed = lv >= 10, cost = upCost(lv);
@@ -765,7 +794,8 @@ function buildShop() {
       <button class="btn ${maxed ? 'd' : 'o'}" ${maxed || S.coins < cost ? 'disabled' : ''}>${maxed ? 'MAX' : `<span class="coin"></span>${fmt(cost)}`}</button>`;
     d.querySelector('button').addEventListener('click', () => {
       if (S.up[u.k] >= 10 || S.coins < upCost(S.up[u.k])) return;
-      S.coins -= upCost(S.up[u.k]); S.up[u.k]++; save(); sfx.coin(); buildShop(); refreshCoins();
+      const c = upCost(S.up[u.k]); S.coins -= c; S.up[u.k]++; save(); sfx.coin(); buildShop(); refreshCoins();
+      trackCoins(false, c, 'upgrade', u.k + '_' + S.up[u.k]); design('upgrade:' + u.k + ':' + S.up[u.k]);
     });
     box.appendChild(d);
   }
@@ -926,6 +956,13 @@ function frame(now) {
   let dt = Math.min(0.1, (now - last) / 1000); last = now;
   try { tick(dt); } catch (e) { console.error(e); }
 }
+function perf(dt) {
+  if (TEST || !CFG.perf_auto || dt <= 0) return;
+  const f = 1 / dt; fpsAcc += f; fpsN++;
+  if (!S.tier && fpsN === 240) { const a = fpsAcc / fpsN; tier = a >= 50 ? 'high' : a >= 33 ? 'mid' : 'low'; S.tier = tier; save(); applyTier(); if (sim) sim.cap = Math.min(sim.cap, TIERS[tier].cap); design('perf:tier_set:' + tier, Math.round(a)); }
+  lowFpsT = f < 28 ? lowFpsT + dt : Math.max(0, lowFpsT - dt);
+  if (lowFpsT > 4 && tier !== 'low') { tier = tier === 'high' ? 'mid' : 'low'; S.tier = tier; save(); applyTier(); lowFpsT = 0; if (sim) sim.cap = Math.min(sim.cap, TIERS[tier].cap); design('perf:tier_drop:' + tier); }
+}
 function tick(dt, draw = true) {
   popBudget = 4;
   const t = now();
@@ -933,6 +970,7 @@ function tick(dt, draw = true) {
   const sdt = dt * timeScale;
   if (sim && (mode === 'play' || mode === 'result' || mode === 'paused')) {
     if (mode === 'play') {
+      perf(dt);
       sim.firing = input.down;
       acc += sdt;
       let k = 0;
@@ -1022,9 +1060,11 @@ const t0 = performance.now();
 function now() { return (performance.now() - t0) / 1000; }
 applyTheme(Math.floor((S.lv - 1) / 5) % 4);
 refreshCoins();
+applyTier();
 requestAnimationFrame(frame);
 if (!TEST) checkDaily();
-initAds();
+initAds(); initAnalytics(); fetchRemote();
+fbEvent('app_open_game', { level: S.lv, tier });
 // Android back button (Capacitor app)
 try {
   const App = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
