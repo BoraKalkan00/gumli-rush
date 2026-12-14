@@ -1,0 +1,7 @@
+{
+  "appId": "com.borakalkan.gumlirush",
+  "appName": "Gumli Rush",
+  "webDir": "www",
+  "backgroundColor": "#2b1747",
+  "android": { "backgroundColor": "#2b1747" }
+}
