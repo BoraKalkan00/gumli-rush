@@ -1,0 +1,284 @@
+// Gumli Rush — pure game simulation (no rendering). Runs in browser and in Node for balance tests.
+export const HALF = 7, CANNON_Z = 16, LINE_Z = 13.8, BASE_Z = -22, MAXP = 900, MAXE = 500;
+const GX0 = -9, GZ0 = -44, GCOLS = 18, GROWS = 76;
+
+export function rng(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function isBoss(n) { return n % 5 === 0; }
+
+export function genLevel(n) {
+  n = Math.max(1, Math.floor(n));
+  const r = rng(n * 7919 + 13);
+  const boss = isBoss(n);
+  const L = { n, boss };
+  const hp = Math.round(450 + n * 160 + Math.pow(n, 1.5) * 25);
+  L.baseHP = boss ? 0 : hp;
+  L.bossHP = boss ? Math.round(hp * (n <= 10 ? 0.55 : 0.5)) : 0;
+  L.rate = Math.min(0.7 + n * 0.32, 10);
+  L.burstEvery = Math.max(8 - n * 0.12, 4);
+  L.burstCount = Math.min(4 + Math.floor(n * 1.6), 60);
+  L.bruteEvery = n >= 3 ? Math.max(15 - n * 0.35, 5) : 0;
+  L.bruteHP = 6 + Math.floor(n / 3);
+  if (boss) { L.rate *= 0.6; L.burstCount = Math.round(L.burstCount * 0.6); }
+  if (n <= 2) { L.rate *= 0.55; L.burstCount = n === 1 ? 0 : 4; }
+  L.par = 24 + n * 0.9;
+  L.theme = Math.floor((n - 1) / 5) % 4;
+
+  const nRows = Math.min(2 + Math.floor((n + 1) / 4), 5);
+  const zTop = 8, zBot = -12;
+  const gates = [];
+  const mult = (best) => {
+    const pool = [['x', 2], ['+', 3]];
+    if (n >= 3) pool.push(['x', 3]);
+    if (n >= 8) pool.push(['+', 5]);
+    if (n >= 12) pool.push(['x', 4]);
+    if (best) return n >= 3 && r() < 0.5 ? (n >= 12 && r() < 0.4 ? ['x', 4] : ['x', 3]) : ['x', 2];
+    return pool[Math.floor(r() * pool.length)];
+  };
+  for (let i = 0; i < nRows; i++) {
+    const z = nRows === 1 ? 0 : zTop - (i * (zTop - zBot)) / (nRows - 1);
+    const pattern = r();
+    if (n <= 2 || pattern < 0.4) {
+      const w = 5.2 + r() * 1.2;
+      const [op, val] = mult(i === 0);
+      const g = { op, val, w, z, x0: (r() - 0.5) * (2 * HALF - w - 1) };
+      if (n >= 4 && r() < 0.45) { g.amp = HALF - w / 2 - 0.3 - Math.abs(g.x0) * 0.2; g.sp = 0.5 + r() * 0.7; g.ph = r() * 6.28; g.x0 *= 0.2; }
+      gates.push(g);
+    } else {
+      const w = 4.6 + r() * 0.8;
+      const a = mult(true), b = mult(false);
+      const flip = r() < 0.5;
+      gates.push({ op: a[0], val: a[1], w, z, x0: flip ? -3.6 : 3.6 });
+      gates.push({ op: b[0], val: b[1], w, z, x0: flip ? 3.6 : -3.6 });
+    }
+  }
+  gates.forEach((g, i) => { g.id = i; g.x = g.x0; g.amp = g.amp || 0; g.sp = g.sp || 0; g.ph = g.ph || 0; });
+  L.gates = gates;
+  return L;
+}
+
+function pool(max) {
+  return { n: 0, x: new Float32Array(max), z: new Float32Array(max), hp: new Int16Array(max), t: new Uint8Array(max), m: new Uint32Array(max), ph: new Float32Array(max) };
+}
+
+export function createSim(L, up = {}) {
+  const r = rng(L.n * 31 + 7);
+  const lvUp = (k) => Math.max(0, Math.min(10, up[k] | 0));
+  const s = {
+    L, t: 0, cx: 0, firing: false, fireT: 0, shots: 0, state: 'play', kills: 0,
+    interval: Math.max(0.05, 0.125 * Math.pow(0.93, lvUp('rate'))),
+    multi: lvUp('multi') * 0.08,
+    champNeed: Math.max(18, 42 - lvUp('champ') * 3),
+    P: pool(MAXP), E: pool(MAXE),
+    gates: L.gates.map(g => Object.assign({}, g)),
+    baseHP: L.baseHP, baseMax: L.baseHP,
+    boss: L.boss ? { x: 0, z: BASE_Z + 6, hp: L.bossHP, max: L.bossHP, r: 2.7, hit: 0 } : null,
+    spawnAcc: 0, burstT: 8, bruteT: L.bruteEvery || 0,
+    events: [],
+  };
+  const P = s.P, E = s.E;
+  const head = new Int32Array(GCOLS * GROWS), next = new Int32Array(MAXP);
+  const pRowN = new Float32Array(GROWS), pRowX = new Float32Array(GROWS), eRowN = new Float32Array(GROWS), eRowX = new Float32Array(GROWS);
+  function rows(A, N, X) {
+    N.fill(0); X.fill(0);
+    for (let i = 0; i < A.n; i++) { if (A.hp[i] <= 0) continue; const rw = Math.floor(A.z[i] - GZ0); if (rw >= 0 && rw < GROWS) { N[rw]++; X[rw] += A.x[i]; } }
+  }
+  // steer x toward the crowd of the other side found in rows ahead (dir: -1 = toward smaller z)
+  function steerTarget(x, z, dir, N, X) {
+    const r0 = Math.floor(z - GZ0);
+    let n = 0, sx = 0;
+    for (let k = 1; k <= 5; k++) { const rw = r0 + dir * k; if (rw < 0 || rw >= GROWS) break; n += N[rw]; sx += X[rw]; }
+    if (n < 1) return x;
+    const tx = sx / n;
+    return Math.abs(tx - x) < 4 ? tx : x;
+  }
+  const ev = (e) => { if (s.events.length < 3000) s.events.push(e); };
+
+  function spawnP(x, z, t, m) {
+    if (P.n >= MAXP) return -1;
+    const i = P.n++;
+    P.x[i] = Math.max(-HALF + 0.45, Math.min(HALF - 0.45, x)); P.z[i] = z; P.t[i] = t; P.hp[i] = t === 1 ? 14 : 1; P.m[i] = m; P.ph[i] = r() * 6.28;
+    return i;
+  }
+  function spawnE(x, z, t) {
+    if (E.n >= MAXE) return -1;
+    const i = E.n++;
+    E.x[i] = Math.max(-HALF + 0.6, Math.min(HALF - 0.6, x)); E.z[i] = z; E.t[i] = t; E.hp[i] = t === 1 ? L.bruteHP : 1; E.m[i] = 0; E.ph[i] = r() * 6.28;
+    return i;
+  }
+  s.champProgress = () => s.shots / s.champNeed;
+
+  function shoot() {
+    s.shots++;
+    const z = CANNON_Z - 1.4;
+    if (s.shots >= s.champNeed) {
+      s.shots = 0;
+      spawnP(s.cx, z, 1, 0);
+      ev({ k: 'champ', x: s.cx });
+    } else {
+      spawnP(s.cx + (r() - 0.5) * 0.3, z, 0, 0);
+      if (r() < s.multi) spawnP(s.cx + (r() < 0.5 ? -0.7 : 0.7), z, 0, 0);
+      ev({ k: 'shot', x: s.cx });
+    }
+  }
+
+  s.step = function (dt) {
+    if (s.state !== 'play') return;
+    s.t += dt;
+    for (const g of s.gates) {
+      if (g.amp) g.x = Math.max(-HALF + g.w / 2, Math.min(HALF - g.w / 2, g.x0 + Math.sin(s.t * g.sp + g.ph) * g.amp));
+    }
+    s.cx = Math.max(-HALF + 0.8, Math.min(HALF - 0.8, s.cx));
+    s.fireT -= dt;
+    if (s.firing && s.fireT <= 0) { s.fireT = s.interval; shoot(); }
+
+    rows(P, pRowN, pRowX); rows(E, eRowN, eRowX);
+    // player units
+    const boss = s.boss;
+    for (let i = 0; i < P.n; i++) {
+      if (P.hp[i] <= 0) continue;
+      const champ = P.t[i] === 1;
+      const pz = P.z[i];
+      const z = pz - (champ ? 3.5 : 5.4) * dt;
+      P.z[i] = z;
+      let x = P.x[i];
+      if (boss && boss.hp > 0 && z - boss.z < 7) {
+        const d = boss.x - x; x += Math.max(-3.5 * dt, Math.min(3.5 * dt, d)); P.x[i] = x;
+      }
+      if (z < BASE_Z - 2) { P.hp[i] = 0; continue; }
+      if (!(boss && z - boss.z < 7)) {
+        const tx = steerTarget(x, z, -1, eRowN, eRowX);
+        x += Math.max(-1.6 * dt, Math.min(1.6 * dt, tx - x)); P.x[i] = x;
+      }
+      for (let gi = 0; gi < s.gates.length; gi++) {
+        const g = s.gates[gi];
+        const bit = 1 << gi;
+        if (pz > g.z && z <= g.z && (P.m[i] & bit) === 0 && Math.abs(x - g.x) < g.w / 2) {
+          P.m[i] |= bit;
+          let extra = g.op === 'x' ? g.val - 1 : g.val;
+          if (champ) extra *= 3;
+          for (let k = 0; k < extra; k++) {
+            spawnP(x + (r() - 0.5) * 1.4, z - 0.15 - r() * 0.9, 0, P.m[i]);
+          }
+          ev({ k: 'gate', g: gi });
+        }
+      }
+      if (boss && boss.hp > 0) {
+        const dx = x - boss.x, dz = z - boss.z, rr = boss.r + (champ ? 0.8 : 0.4);
+        if (dx * dx + dz * dz < rr * rr) {
+          const dmg = champ ? 14 : 1;
+          boss.hp -= dmg; boss.hit = 0.12; P.hp[i] = 0;
+          ev({ k: 'bosshit', x, z, d: dmg });
+          continue;
+        }
+      }
+      if (!boss && z <= BASE_Z + 3.4) {
+        const dmg = champ ? 14 : 1;
+        s.baseHP -= dmg; P.hp[i] = 0;
+        ev({ k: 'basehit', x, z, d: dmg });
+      }
+    }
+
+    // enemies
+    for (let i = 0; i < E.n; i++) {
+      if (E.hp[i] <= 0) continue;
+      E.z[i] += (E.t[i] === 1 ? 1.8 : 2.9) * dt;
+      const tx = steerTarget(E.x[i], E.z[i], 1, pRowN, pRowX);
+      E.x[i] += Math.max(-2.2 * dt, Math.min(2.2 * dt, tx - E.x[i]));
+      if (E.z[i] >= LINE_Z) { s.state = 'lose'; ev({ k: 'breach', x: E.x[i] }); }
+    }
+    if (boss && boss.hp > 0) {
+      boss.z += 0.4 * dt; boss.hit = Math.max(0, boss.hit - dt);
+      if (boss.z + boss.r >= LINE_Z) { s.state = 'lose'; ev({ k: 'breach', x: boss.x }); }
+    }
+
+    // collisions (spatial hash on player units)
+    head.fill(-1);
+    for (let i = 0; i < P.n; i++) {
+      if (P.hp[i] <= 0) continue;
+      const c = Math.floor(P.x[i] - GX0), rw = Math.floor(P.z[i] - GZ0);
+      if (c < 0 || c >= GCOLS || rw < 0 || rw >= GROWS) continue;
+      const h = rw * GCOLS + c; next[i] = head[h]; head[h] = i;
+    }
+    for (let e = 0; e < E.n; e++) {
+      if (E.hp[e] <= 0) continue;
+      const brute = E.t[e] === 1, re = brute ? 0.95 : 0.42, span = brute ? 2 : 1;
+      const ex = E.x[e], ez = E.z[e];
+      const c0 = Math.floor(ex - GX0), r0 = Math.floor(ez - GZ0);
+      outer:
+      for (let rw = r0 - span; rw <= r0 + span; rw++) {
+        if (rw < 0 || rw >= GROWS) continue;
+        for (let c = c0 - span; c <= c0 + span; c++) {
+          if (c < 0 || c >= GCOLS) continue;
+          for (let p = head[rw * GCOLS + c]; p !== -1; p = next[p]) {
+            if (P.hp[p] <= 0) continue;
+            const rp = P.t[p] === 1 ? 0.85 : 0.42, rr = re + rp;
+            const dx = P.x[p] - ex, dz = P.z[p] - ez;
+            if (dx * dx + dz * dz < rr * rr) {
+              const d = Math.min(P.hp[p], E.hp[e]);
+              P.hp[p] -= d; E.hp[e] -= d;
+              if (P.hp[p] <= 0) ev({ k: 'pop', x: P.x[p], z: P.z[p], c: 0 });
+              if (E.hp[e] <= 0) { s.kills++; ev({ k: 'pop', x: ex, z: ez, c: brute ? 2 : 1 }); break outer; }
+            }
+          }
+        }
+      }
+    }
+
+    // compact
+    compact(P); compact(E);
+
+    // spawner
+    if (s.t > 1.5) {
+      s.spawnAcc += L.rate * dt;
+      while (s.spawnAcc >= 1) { s.spawnAcc -= 1; spawnE((r() - 0.5) * 2 * (HALF - 1), spawnZ(), 0); }
+      s.burstT -= dt;
+      if (s.burstT <= 0) {
+        s.burstT = L.burstEvery;
+        if (L.burstCount > 0) ev({ k: 'wave' });
+        const cx = (r() - 0.5) * 2 * (HALF - 2.5);
+        for (let k = 0; k < L.burstCount; k++) spawnE(cx + (r() - 0.5) * 4, spawnZ() - r() * 3, 0);
+      }
+      if (L.bruteEvery) {
+        s.bruteT -= dt;
+        if (s.bruteT <= 0) { s.bruteT = L.bruteEvery; spawnE((r() - 0.5) * 2 * (HALF - 2), spawnZ(), 1); }
+      }
+    }
+
+    if (s.state === 'play') {
+      if (boss ? boss.hp <= 0 : s.baseHP <= 0) {
+        s.state = 'win';
+        if (boss) boss.hp = 0; else s.baseHP = 0;
+        ev({ k: 'win' });
+      }
+    } else if (s.state === 'lose') ev({ k: 'lose' });
+  };
+
+  function spawnZ() { return BASE_Z + 3.8; }
+
+  function compact(A) {
+    let j = 0;
+    for (let i = 0; i < A.n; i++) {
+      if (A.hp[i] > 0) {
+        if (i !== j) { A.x[j] = A.x[i]; A.z[j] = A.z[i]; A.hp[j] = A.hp[i]; A.t[j] = A.t[i]; A.m[j] = A.m[i]; A.ph[j] = A.ph[i]; }
+        j++;
+      }
+    }
+    A.n = j;
+  }
+
+  s.stars = function () {
+    if (s.state !== 'win') return 0;
+    return s.t <= L.par ? 3 : s.t <= L.par * 1.4 ? 2 : 1;
+  };
+  return s;
+}

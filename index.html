@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#5b2a86">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Gumli Rush</title>
+<meta name="claude:search" content="Gumli Rush is a mobile crowd-shooter game. Hold and drag to aim a cannon that launches little mint jelly creatures through multiplier gates so they swarm and knock down an enemy castle or a giant rock boss, while stopping a purple horned horde. Includes a level map with stars, coin rewards and upgrades. Similar to crowd runner and mob shooter games.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#2b1747;touch-action:none;font-family:"Arial Rounded MT Bold","Trebuchet MS",system-ui,sans-serif;color:#fff}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.scr{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;z-index:10;padding:calc(env(safe-area-inset-top) + 14px) 16px calc(env(safe-area-inset-bottom) + 16px)}
+.scr.on{display:flex}
+.t{font-weight:900;letter-spacing:.5px;text-shadow:0 3px 0 rgba(0,0,0,.35)}
+.btn{border:0;border-radius:18px;font:inherit;font-weight:900;color:#fff;padding:14px 22px;font-size:20px;cursor:pointer;box-shadow:0 6px 0 rgba(0,0,0,.28);text-shadow:0 2px 0 rgba(0,0,0,.3);transition:transform .08s}
+.btn:active{transform:translateY(4px);box-shadow:0 2px 0 rgba(0,0,0,.28)}
+.g{background:linear-gradient(#3ff0b8,#17b886)}.p{background:linear-gradient(#a06bff,#6d35d9)}.o{background:linear-gradient(#ffc23d,#f08a1a)}.r{background:linear-gradient(#ff6b7d,#e0344f)}.d{background:linear-gradient(#6e5a92,#4b3a6b)}
+.pill{background:rgba(0,0,0,.35);border-radius:999px;padding:6px 14px 6px 8px;display:flex;align-items:center;gap:6px;font-weight:900;font-size:18px}
+.coin{width:22px;height:22px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff6a8,#ffcc1f 45%,#d99300);box-shadow:inset 0 -2px 0 rgba(0,0,0,.2)}
+.top{width:100%;display:flex;justify-content:space-between;align-items:center}
+.ib{width:46px;height:46px;border-radius:14px;padding:0;font-size:22px}
+#home{background:radial-gradient(ellipse at 50% 30%,rgba(120,70,200,.55),rgba(43,23,71,.92))}
+.logo{margin-top:6vh;text-align:center;line-height:.9}
+.logo b{display:block;font-size:min(19vw,92px);font-weight:900;background:linear-gradient(#b4ffe4,#2fe6ad 60%,#12a87a);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 5px 0 #0b5b45) drop-shadow(0 8px 10px rgba(0,0,0,.4))}
+.logo i{display:block;font-style:normal;font-size:min(14vw,66px);font-weight:900;color:#ffd23d;filter:drop-shadow(0 5px 0 #a3530a);transform:rotate(-3deg);margin-top:4px}
+.mascot{position:relative;width:150px;height:150px;margin:4vh auto 2vh;animation:bob 1.6s ease-in-out infinite}
+.mascot .b{position:absolute;inset:18px 10px 0;border-radius:50% 50% 46% 46%/58% 58% 42% 42%;background:radial-gradient(circle at 35% 30%,#bfffe8,#34e3b0 45%,#16a57c);box-shadow:inset -8px -10px 0 rgba(0,0,0,.12)}
+.mascot .e{position:absolute;top:62px;width:22px;height:28px;border-radius:50%;background:#fff}.mascot .e::after{content:"";position:absolute;left:6px;top:9px;width:12px;height:14px;border-radius:50%;background:#1c1030}
+.mascot .e1{left:42px}.mascot .e2{right:42px}
+.mascot .m{position:absolute;left:58px;top:100px;width:34px;height:16px;border-radius:0 0 20px 20px;background:#1c1030}
+.mascot .s{position:absolute;left:66px;top:0;width:18px;height:30px;background:#2fae4f;border-radius:50% 50% 30% 30%;transform:rotate(14deg)}
+@keyframes bob{50%{transform:translateY(-10px) scale(1.03,.97)}}
+.menu{display:flex;flex-direction:column;gap:14px;width:min(320px,86vw);margin-top:auto}
+.menu .row{display:flex;gap:12px}.menu .row .btn{flex:1;font-size:17px}
+#play{font-size:28px;padding:18px}
+#levels,#shop{background:rgba(43,23,71,.96)}
+.hdr{width:100%;display:flex;align-items:center;gap:12px;margin-bottom:12px}.hdr h2{flex:1;margin:0;font-size:28px}
+.grid{width:100%;max-width:460px;overflow-y:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:6px 4px 30px;touch-action:pan-y}
+.card{aspect-ratio:3/4;border-radius:16px;background:linear-gradient(#7d4fd6,#4b2a8f);border:3px solid #a98bff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;position:relative;box-shadow:0 5px 0 rgba(0,0,0,.3)}
+.card .n{font-size:34px;font-weight:900;text-shadow:0 3px 0 rgba(0,0,0,.35)}
+.card .st{font-size:17px;letter-spacing:1px;color:#ffd23d}.card .st span{color:rgba(255,255,255,.25)}
+.card.boss{background:linear-gradient(#ff6b7d,#a2234a);border-color:#ffb3c0}.card.boss::before{content:"BOSS";position:absolute;top:6px;font-size:12px;font-weight:900;background:#1c1030;padding:2px 8px;border-radius:8px}
+.card.lock{filter:grayscale(.9) brightness(.55)}.card.cur{border-color:#3ff0b8;box-shadow:0 0 0 3px #3ff0b8,0 5px 0 rgba(0,0,0,.3)}
+.ups{width:100%;max-width:460px;display:flex;flex-direction:column;gap:12px;overflow-y:auto;touch-action:pan-y}
+.up{display:flex;align-items:center;gap:12px;background:rgba(255,255,255,.08);border-radius:16px;padding:12px}
+.up .ic{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;font-size:28px;background:rgba(0,0,0,.25)}
+.up .tx{flex:1}.up .tx b{display:block;font-size:18px}.up .tx small{opacity:.75;font-size:13px}
+.lvbar{display:flex;gap:3px;margin-top:5px}.lvbar i{width:12px;height:6px;border-radius:3px;background:rgba(255,255,255,.2)}.lvbar i.f{background:#3ff0b8}
+.up .btn{font-size:16px;padding:10px 12px;min-width:92px;display:flex;align-items:center;justify-content:center;gap:5px}
+.up .btn[disabled]{filter:grayscale(1);opacity:.6}
+#hud{pointer-events:none;background:none}#hud .top{pointer-events:auto}
+#lvl{font-size:22px}
+#champ{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translateX(-50%);width:min(250px,64vw);height:22px;border-radius:12px;background:rgba(0,0,0,.45);border:3px solid #fff;overflow:hidden}
+#champ i{display:block;height:100%;width:0;background:linear-gradient(90deg,#ffd23d,#ff8a1a)}
+#champ span{position:absolute;inset:0;display:grid;place-items:center;font-size:12px;font-weight:900;letter-spacing:1px;text-shadow:0 1px 0 #000}
+#hint{position:fixed;left:0;right:0;bottom:12vh;text-align:center;pointer-events:none;display:none;z-index:11}
+#hint .hand{font-size:56px;display:inline-block;animation:swipe 1.4s ease-in-out infinite}
+#hint p{margin:6px 0 0;font-size:22px}
+@keyframes swipe{0%,100%{transform:translateX(-70px)}50%{transform:translateX(70px)}}
+#banner{position:fixed;top:11vh;left:0;right:0;text-align:center;font-size:40px;pointer-events:none;z-index:11;opacity:0;transition:opacity .25s,transform .25s;transform:scale(.7)}
+#banner.on{opacity:1;transform:scale(1)}
+#result,#pause{background:rgba(25,12,45,.72);justify-content:center}
+.panel{background:linear-gradient(#6d3fd0,#3b1f78);border:4px solid #b79bff;border-radius:26px;padding:24px 20px;width:min(340px,88vw);text-align:center;box-shadow:0 10px 0 rgba(0,0,0,.35)}
+.panel h1{margin:0 0 8px;font-size:40px}
+.stars{font-size:52px;letter-spacing:4px;margin:6px 0}.stars i{font-style:normal;color:rgba(255,255,255,.2);display:inline-block}.stars i.on{color:#ffd23d;animation:pop .4s backwards}
+@keyframes pop{0%{transform:scale(0)}70%{transform:scale(1.35)}}
+.reward{display:flex;justify-content:center;margin:10px 0 18px}
+.panel .btn{width:100%;margin-top:10px}
+#flash{position:fixed;inset:0;pointer-events:none;background:#fff;opacity:0;z-index:9;transition:opacity .3s}
+#err{position:fixed;inset:0;display:none;z-index:50;background:#2b1747;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:18px}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="flash"></div>
+
+<div id="home" class="scr on">
+  <div class="top"><div class="pill"><div class="coin"></div><span class="coins">0</span></div><button class="btn d ib" id="snd">🔊</button></div>
+  <div class="logo t"><b>GUMLI</b><i>RUSH!</i></div>
+  <div class="mascot"><div class="s"></div><div class="b"></div><div class="e e1"></div><div class="e e2"></div><div class="m"></div></div>
+  <div class="menu">
+    <button class="btn g" id="play">PLAY · LEVEL 1</button>
+    <div class="row"><button class="btn p" id="toLevels">LEVELS</button><button class="btn o" id="toShop">UPGRADES</button></div>
+  </div>
+</div>
+
+<div id="levels" class="scr">
+  <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t">Levels</h2><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div>
+  <div class="grid" id="grid"></div>
+</div>
+
+<div id="shop" class="scr">
+  <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t">Upgrades</h2><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div>
+  <div class="ups" id="ups"></div>
+</div>
+
+<div id="hud" class="scr">
+  <div class="top"><button class="btn d ib" id="pauseBtn">❚❚</button><div class="t" id="lvl">LEVEL 1</div><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div>
+  <div id="champ"><i></i><span>CHAMPION</span></div>
+</div>
+<div id="hint"><div class="hand">👆</div><p class="t">HOLD &amp; DRAG</p></div>
+<div id="banner" class="t"></div>
+
+<div id="pause" class="scr"><div class="panel"><h1 class="t">Paused</h1>
+  <button class="btn g" id="resume">RESUME</button><button class="btn p" id="restart">RESTART</button><button class="btn d" id="quit">HOME</button></div></div>
+
+<div id="result" class="scr"><div class="panel"><h1 class="t" id="rTitle">VICTORY!</h1>
+  <div class="stars" id="rStars"><i>★</i><i>★</i><i>★</i></div>
+  <div class="reward"><div class="pill"><div class="coin"></div><span id="rCoins">+0</span></div></div>
+  <button class="btn g" id="rNext">NEXT LEVEL</button><button class="btn p" id="rRetry">RETRY</button><button class="btn d" id="rHome">HOME</button></div></div>
+
+<div id="err"><div><div style="font-size:48px">😵</div><p class="t">Your device could not start 3D graphics.<br>Please update your browser and try again.</p></div></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
