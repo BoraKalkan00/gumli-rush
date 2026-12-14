@@ -47,7 +47,7 @@ const sun = new THREE.DirectionalLight(0xfff2dd, 2.2); sun.position.set(-12, 30,
 const THEMES = [
   { sky: 0x8fd3ff, fog: 0xbfe6ff, ground: 0x78c95f, lane: 0xf1e2c4, rail: 0xffffff, deco: 0x3f9e4a },   // meadow
   { sky: 0xffc48a, fog: 0xffd9ae, ground: 0xe3b36b, lane: 0xf4e7cf, rail: 0xfff3dd, deco: 0x6fae3f },   // desert
-  { sky: 0xbfe2ff, fog: 0xe6f4ff, ground: 0xeef6ff, lane: 0xd9e4f0, rail: 0xffffff, deco: 0x2e7d5b },   // snow
+  { sky: 0x9ccff5, fog: 0xd2e9fb, ground: 0xf4f9ff, lane: 0xc3d3ea, rail: 0x7fa8d9, deco: 0x2e7d5b },   // snow
   { sky: 0x2a1d55, fog: 0x3a2a70, ground: 0x3c2f66, lane: 0x8f86b5, rail: 0xd7cfff, deco: 0x7a4bd6 },   // night
 ];
 
@@ -318,6 +318,7 @@ function banner(txt) {
 
 function show(id) {
   for (const s of document.querySelectorAll('.scr')) s.classList.toggle('on', s.id === id);
+  $('priv').style.display = id === 'home' ? 'block' : 'none';
   if (id !== 'hud') $('hint').style.display = 'none';
   refreshCoins();
 }
@@ -799,6 +800,16 @@ applyTheme(Math.floor((S.lv - 1) / 5) % 4);
 refreshCoins();
 requestAnimationFrame(frame);
 if (!TEST) checkDaily();
+// Android back button (Capacitor app)
+try {
+  const App = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+  if (App) App.addListener('backButton', () => {
+    if (mode === 'play') pause();
+    else if (mode === 'paused') { show('hud'); mode = 'play'; }
+    else if (mode === 'menu' && $('home').classList.contains('on')) App.exitApp();
+    else goHome();
+  });
+} catch (e) { /* not in the app */ }
 if ('serviceWorker' in navigator && location.protocol === 'https:' && /github\.io$/.test(location.hostname)) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
@@ -806,7 +817,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && /github\.i
 // test hooks (only with ?test in the URL)
 if (TEST) {
   window.GR = {
-    start: (n) => startLevel(n), get sim() { return sim; }, get mode() { return mode; }, S,
+    start: (n) => startLevel(n), refresh: () => refreshCoins(), get sim() { return sim; }, get mode() { return mode; }, S,
     tick: (dt, d) => tick(dt, d !== false),
     padXY: (i) => { const v = new THREE.Vector3(); pads[i].getWorldPosition(v); v.y = 0.5; v.project(camera); return [(v.x + 1) / 2 * vw, (1 - v.y) / 2 * vh]; }, hold: (v) => { input.down = v; }, setX: (x) => { if (sim) sim.cx = x; },
   };

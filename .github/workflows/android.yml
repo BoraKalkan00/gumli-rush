@@ -20,10 +20,10 @@ jobs:
       - name: Copy game files into www
         run: |
           mkdir -p www
-          cp -r index.html js lib icon.svg icon-192.png icon-512.png manifest.webmanifest www/
+          cp -r index.html privacy.html js lib icon.svg icon-192.png icon-512.png manifest.webmanifest www/
       - name: Create Android project
         run: |
-          npm i --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/assets@3
+          npm i --no-save @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/assets@3 @capacitor/app@7
           npx cap add android
           npx capacitor-assets generate --android --iconBackgroundColor '#6d35d9' --splashBackgroundColor '#2b1747'
           sed -i 's/<activity /<activity android:screenOrientation="portrait" /' android/app/src/main/AndroidManifest.xml
