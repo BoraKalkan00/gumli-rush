@@ -50,16 +50,17 @@ function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e
 // ---------- renderer ----------
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance', preserveDrawingBuffer: TEST });
+  renderer = new THREE.WebGLRenderer({ canvas: $('c'), antialias: S.tier !== 'low', powerPreference: 'high-performance', preserveDrawingBuffer: TEST });
 } catch (e) {
   $('err').style.display = 'flex';
   throw e;
 }
 // performance tiers: measured on the first levels, then kept (can drop during play)
-const TIERS = { high: { cap: 1500, pr: 2, sh: true, hp: 1 }, mid: { cap: 1000, pr: 1.5, sh: true, hp: 0.85 }, low: { cap: 650, pr: 1, sh: false, hp: 0.7 } };
-let tier = S.tier || 'high';
-function applyTier() { const T = TIERS[tier]; renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, T.pr)); try { shadows.visible = T.sh; } catch (e) { /* not built yet */ } }
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, TIERS[tier].pr));
+const TIERS = { high: { cap: 1500, pr: 2, sh: true, hp: 1, feet: true, fx: 1 }, mid: { cap: 1000, pr: 1.5, sh: true, hp: 0.85, feet: true, fx: 0.75 }, low: { cap: 650, pr: 1, sh: false, hp: 0.7, feet: false, fx: 0.5 } };
+let tier = S.tier || 'high', resScale = 1;
+function setPR() { renderer.setPixelRatio(Math.max(0.6, Math.min(window.devicePixelRatio || 1, TIERS[tier].pr) * resScale)); }
+function applyTier() { setPR(); try { shadows.visible = TIERS[tier].sh; applyLOD(); } catch (e) { /* not built yet */ } }
+setPR();
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 0.5, 400);
@@ -204,7 +205,7 @@ const skyMat = new THREE.ShaderMaterial({
   fragmentShader: 'uniform vec3 top; uniform vec3 hor; varying vec3 vP; void main(){ float h = clamp(vP.y * 1.6 + 0.08, 0.0, 1.0); gl_FragColor = vec4(mix(hor, top, pow(h, 0.7)), 1.0); }',
 });
 const sky = new THREE.Mesh(new THREE.SphereGeometry(300, 24, 16), skyMat); sky.renderOrder = -1; scene.add(sky);
-const cloudMat = lam(0xffffff, { transparent: true, opacity: 0.95 });
+const cloudMat = lam(0xffffff);
 const clouds = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), cloudMat, 60); clouds.frustumCulled = false; scene.add(clouds);
 const CL = Array.from({ length: 15 }, (_, i) => ({ x: -60 + i * 9 + Math.random() * 6, y: 14 + Math.random() * 10, z: -55 - Math.random() * 40, s: 2 + Math.random() * 2.5, v: 0.6 + Math.random() * 0.8 }));
 function updClouds(dt) {
@@ -257,10 +258,15 @@ function mergeGeos(parts) {
 const M4 = (x, y, z, rx, ry, rz, sx, sy, sz) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
 // two-leaf sprout on a little stem
 function sproutGeo() {
-  const leaf = new THREE.SphereGeometry(0.5, 8, 6), stem = new THREE.CylinderGeometry(0.025, 0.035, 0.16, 6);
+  const leaf = new THREE.SphereGeometry(0.5, 6, 3), stem = new THREE.CylinderGeometry(0.025, 0.035, 0.16, 4, 1, true);
   return mergeGeos([[stem, M4(0, 0.04, 0, 0, 0, 0, 1, 1, 1)], [leaf, M4(-0.1, 0.13, 0, 0, 0, 0.55, 0.32, 0.07, 0.16)], [leaf, M4(0.1, 0.13, 0, 0, 0, -0.55, 0.32, 0.07, 0.16)]]);
 }
-const BODY = gumdropGeo(14), BODY_HI = gumdropGeo(22), SPROUT = sproutGeo(), FOOT = new THREE.SphereGeometry(0.5, 8, 6);
+const BODY = gumdropGeo(12), BODY_MID = gumdropGeo(10), BODY_LO = gumdropGeo(7), BODY_HI = gumdropGeo(22), SPROUT = sproutGeo(), FOOT = new THREE.IcosahedronGeometry(0.5, 0);
+// level of detail per quality tier (many hundreds of copies are drawn, so every triangle counts)
+function applyLOD() {
+  const g = tier === 'low' ? BODY_LO : tier === 'mid' ? BODY_MID : BODY;
+  pBody.geometry = g; eBody.geometry = g; ghosts.geometry = g;
+}
 function setMRx(a, i, x, y, z, sx, sy, sz, rx) {
   const o = i * 16, c = Math.cos(rx), sn = Math.sin(rx);
   a[o] = sx; a[o + 1] = 0; a[o + 2] = 0; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = c * sy; a[o + 6] = sn * sy; a[o + 7] = 0;
@@ -349,8 +355,8 @@ const shGeo = new THREE.PlaneGeometry(1, 1); shGeo.rotateX(-Math.PI / 2);
 const shadows = inst(shGeo, new THREE.MeshBasicMaterial({ map: shTex, transparent: true, depthWrite: false }), MAXP + MAXE + 60);
 shadows.renderOrder = 1;
 const aura = inst(new THREE.TorusGeometry(0.9, 0.12, 6, 20).rotateX(Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd23d, transparent: true, opacity: 0.85 }), 60);
-const eEye = inst(new THREE.SphereGeometry(0.1, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }), MAXE * 2);
-const ePupil = inst(new THREE.SphereGeometry(0.055, 6, 5), new THREE.MeshBasicMaterial({ color: 0x1c1030 }), MAXE * 2);
+const eEye = inst(new THREE.SphereGeometry(0.1, 7, 5), new THREE.MeshBasicMaterial({ color: 0xffffff }), MAXE * 2);
+const ePupil = inst(new THREE.SphereGeometry(0.055, 5, 4), new THREE.MeshBasicMaterial({ color: 0x1c1030 }), MAXE * 2);
 const eHorn = inst(new THREE.ConeGeometry(0.08, 0.24, 5), lam(0x4a1f8f), MAXE * 2);
 const eBrow = inst(new THREE.BoxGeometry(0.2, 0.055, 0.05), new THREE.MeshBasicMaterial({ color: 0x1c1030 }), MAXE * 2);
 const eMouth = inst(new THREE.BoxGeometry(0.16, 0.045, 0.05), new THREE.MeshBasicMaterial({ color: 0x1c1030 }), MAXE);
@@ -366,6 +372,7 @@ fx.instanceColor.setUsage(THREE.DynamicDrawUsage);
 const FX = { n: 0, x: new Float32Array(MAXFX), y: new Float32Array(MAXFX), z: new Float32Array(MAXFX), vx: new Float32Array(MAXFX), vy: new Float32Array(MAXFX), vz: new Float32Array(MAXFX), l: new Float32Array(MAXFX), c: new Float32Array(MAXFX * 3) };
 const FXC = [[0.2, 0.9, 0.7], [0.55, 0.3, 1], [1, 0.82, 0.24], [1, 1, 1], [0.6, 0.55, 0.5], [1, 0.3, 0.4], [0.75, 0.8, 0.9]];
 function burst(x, y, z, n, ci, spd = 4) {
+  n = Math.max(1, Math.round(n * TIERS[tier].fx));
   const col = FXC[ci] || FXC[3];
   for (let k = 0; k < n; k++) {
     if (FX.n >= MAXFX) return;
@@ -824,7 +831,9 @@ function renderCrowds(t) {
   const ga = gBody.instanceMatrix.array, gsa = gSprout.instanceMatrix.array;
   const LAUNCH_Z = CANNON_Z - 1.4, LEAN = -0.2, SL = Math.sin(LEAN);
   let np = 0, nc = 0, ng = 0, nf = 0;
+  const useFeet = TIERS[tier].feet;
   const feet = (x, z, S, ph, speed, hop = 0) => {
+    if (!useFeet) return;
     for (let k = 0; k < 2 && nf < MAXP * 2 + 120; k++) {
       const fp = t * speed + ph + k * Math.PI, lift = Math.max(0, Math.sin(fp)) * 0.12 * S;
       setM(fa, nf++, x + (k ? 0.17 : -0.17) * S, 0.07 * S + hop * 0.85 + lift, z + Math.cos(fp) * 0.12 * S, 0.2 * S, 0.15 * S, 0.27 * S);
@@ -879,6 +888,7 @@ function renderCrowds(t) {
       setM(pu, j, x + ox, y + 0.08 * s, zf + 0.42 * s, s, s * 1.2, s * 0.6);
       setM(ho, j, x + (k ? 0.2 : -0.2) * s, y + 0.48 * s, z + 0.06 * s, s, s, s);
       setMRz(eBrow.instanceMatrix.array, j, x + (k ? 0.15 : -0.15) * s, y + 0.27 * s, zf + 0.37 * s, s, s, s, k ? 0.5 : -0.5);
+      if (!useFeet) continue;
       const fp = t * spd + ph + k * Math.PI, lift = Math.max(0, Math.sin(fp)) * 0.14 * s;
       setM(efa, j, x + (k ? 0.17 : -0.17) * s, 0.07 * s + b * 0.85 + lift, z - Math.cos(fp) * 0.12 * s, 0.2 * s, 0.15 * s, 0.27 * s);
       const aw = 0.75 + Math.sin(t * spd * 0.8 + ph + k * 2) * 0.45;
@@ -887,7 +897,7 @@ function renderCrowds(t) {
     setM(eMouth.instanceMatrix.array, ne, x, y - 0.1 * s, z + 0.45 * s, s, s, s);
     ne++;
   }
-  eBrow.count = ne * 2; eMouth.count = ne; eFeet.count = ne * 2; eArm.count = ne * 2;
+  eBrow.count = ne * 2; eMouth.count = ne; eFeet.count = useFeet ? ne * 2 : 0; eArm.count = useFeet ? ne * 2 : 0;
   eBody.count = ne; eEye.count = ne * 2; ePupil.count = ne * 2; eHorn.count = ne * 2; shadows.count = ns;
   eBody.instanceColor.needsUpdate = true;
   for (const m of [pBody, pSprout, pFeet, cBody, cCrown, gBody, gSprout, eBody, eEye, ePupil, eHorn, eBrow, eMouth, eFeet, eArm, shadows, aura]) m.instanceMatrix.needsUpdate = true;
@@ -1310,10 +1320,13 @@ function refreshHome() {
 
 // ---------- main loop ----------
 const STEP = 1 / 60;
-let manualClock = false;
+let manualClock = false, nextFrameT = 0, lastChamp = -1, fpsEma = 60, lowResT = 0, highResT = 0;
 let acc = 0, last = performance.now(), hpT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
+  // cap at ~60 fps: 90/120 Hz phones would otherwise draw up to twice as often and heat up
+  if (now < nextFrameT - 2) return;
+  nextFrameT = Math.max(nextFrameT + 1000 / 60, now);
   let dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (manualClock) return;
   try { tick(dt); } catch (e) { console.error(e); errorEvent('tick: ' + (e && e.message)); }
@@ -1321,6 +1334,11 @@ function frame(now) {
 function perf(dt) {
   if (TEST || !CFG.perf_auto || dt <= 0) return;
   const f = 1 / dt; fpsAcc += f; fpsN++;
+  // dynamic resolution: render fewer pixels while the phone struggles, go back up when it is smooth
+  fpsEma += (f - fpsEma) * 0.05;
+  if (fpsEma < 45) { lowResT += dt; highResT = 0; } else if (fpsEma > 57) { highResT += dt; lowResT = 0; } else { lowResT = 0; highResT = 0; }
+  if (lowResT > 1.5 && resScale > 0.62) { resScale = Math.max(0.6, resScale - 0.1); setPR(); lowResT = 0; }
+  if (highResT > 5 && resScale < 1) { resScale = Math.min(1, resScale + 0.1); setPR(); highResT = 0; }
   if (!S.tier && fpsN === 240) { const a = fpsAcc / fpsN; tier = a >= 50 ? 'high' : a >= 33 ? 'mid' : 'low'; S.tier = tier; save(); applyTier(); if (sim) sim.cap = Math.min(sim.cap, TIERS[tier].cap); design('perf:tier_set:' + tier, Math.round(a)); }
   lowFpsT = f < 28 ? lowFpsT + dt : Math.max(0, lowFpsT - dt);
   if (lowFpsT > 4 && tier !== 'low') { tier = tier === 'high' ? 'mid' : 'low'; S.tier = tier; save(); applyTier(); lowFpsT = 0; if (sim) sim.cap = Math.min(sim.cap, TIERS[tier].cap); design('perf:tier_drop:' + tier); }
@@ -1389,7 +1407,7 @@ function tick(dt, draw = true) {
     cannon.rotation.z = (sim.cx - cannon.position.x) * -0.08;
     cu.barrel.position.z = -1.0 + cu.recoil * 2.5;
     cannon.scale.set(1 + cu.recoil * 0.4, 1 - cu.recoil * 0.3, 1 + cu.recoil * 0.4);
-    const ch = document.querySelector('#champ i'); if (ch) ch.style.width = Math.min(100, sim.champProgress() * 100) + '%';
+    const cp = Math.min(100, Math.round(sim.champProgress() * 100)); if (cp !== lastChamp) { lastChamp = cp; $('champ').firstElementChild.style.width = cp + '%'; }
     const sp = $('shieldPill'); if (sim.shieldMax > 0) { sp.style.display = 'flex'; $('shieldN').textContent = sim.shield; } else sp.style.display = 'none';
     // army size + praise
     const army = sim.P.n, an = $('armyN');
@@ -1457,6 +1475,8 @@ if (TEST) {
   window.GR = {
     start: (n) => startLevelNow(n), finish: () => { if (sim) { sim.baseHP = 0; if (sim.boss) sim.boss.hp = 0; } }, refresh: () => refreshCoins(), get sim() { return sim; }, get mode() { return mode; }, S,
     tick: (dt, d) => tick(dt, d !== false),
+    renderInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
+    setTier: (t) => { tier = t; applyTier(); },
     cam: (p, l) => { camBase.set(p[0], p[1], p[2]); camLook.set(l[0], l[1], l[2]); },
     capture: (on) => { document.body.classList.toggle('capture', !!on); manualClock = !!on; },
     caption: (html) => { $('cap').innerHTML = html; },
