@@ -1,0 +1,27 @@
+name: Website
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Collect site files
+        run: |
+          mkdir -p _site
+          cp -r index.html privacy.html js lib audio icon.svg icon-192.png icon-512.png manifest.webmanifest sw.js _site/
+          touch _site/.nojekyll
+      - name: Publish to GitHub Pages (gh-pages branch)
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./_site
+          publish_branch: gh-pages
+          force_orphan: true
+          user_name: Bora Kalkan
+          user_email: borakalkan00@users.noreply.github.com
+          commit_message: Update game website
