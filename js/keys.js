@@ -3,5 +3,5 @@
 export const KEYS = {
   gaGameKey: '',
   gaSecretKey: '',
-  build: 'android 0.12.0',
+  build: 'android 0.13.0',
 };

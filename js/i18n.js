@@ -59,8 +59,17 @@ const TR = {
   'Bombs + a Giant = huge chain!': 'Bomba + Dev = dev zincir!', 'Zigzag: left, right, left!': 'Zikzak: sol, sağ, sol!', 'Stack all the multipliers!': 'Tüm çarpanları üst üste topla!',
   'Two roulettes. Feeling lucky?': 'İki rulet. Şanslı hissediyor musun?', 'Catch the fast ×4 and skip the red gate!': 'Hızlı ×4\'ü yakala, kırmızı kapıyı atla!',
   'Grow a GIANT and smash through!': 'DEV yap ve her şeyi ez!', 'Blade storm! Stay in the gaps.': 'Bıçak fırtınası! Boşluklarda kal.', 'Everything at once. You can do it!': 'Hepsi bir arada. Yapabilirsin!',
+  // armory, cannons, ultimate, pass
+  'Armory': 'Cephanelik', '👑 ARMORY': '👑 CEPHANELİK', 'Cannons': 'Toplar', 'EQUIPPED': 'TAKILI', 'Jelly Cannon': 'Jöle Topu', 'Twin Cannon': 'İkiz Top', 'Rapid Cannon': 'Seri Top', 'Fan Cannon': 'Yelpaze Top',
+  'A steady stream of Gumlis. Good at everything.': 'Düzenli Gumli akışı. Her işte iyi.', 'Two barrels: fires 2 Gumlis side by side.': 'İki namlu: yan yana 2 Gumli atar.',
+  'Fires super fast. Champions come a bit slower.': 'Çok hızlı atar. Şampiyonlar biraz geç gelir.', 'Fires 3 Gumlis at once in a fan.': 'Yelpaze şeklinde aynı anda 3 Gumli atar.',
+  'CANDY METEOR!': 'ŞEKER METEORU!', 'Candy Meteor is ready. Tap it!': 'Şeker Meteoru hazır. Dokun!',
+  '🎫 GUMLI PASS': '🎫 GUMLI PASS', 'Gumli Pass': 'Gumli Pass', 'TIER': 'KADEME', 'FREE': 'ÜCRETSİZ', 'PREMIUM': 'PREMİUM', 'Tier {n}': 'Kademe {n}', 'PASS TIER {n}!': 'PASS KADEME {n}!',
+  'Season ends in {t}': 'Sezon bitişi {t}', 'Premium active ✓': 'Premium aktif ✓', 'Unlock Premium · {p}': 'Premium\'u aç · {p}', 'Premium: available in the Android app': 'Premium: Android uygulamasında',
+  'CLAIM ALL ({n})': 'HEPSİNİ AL ({n})', 'Win levels to earn XP': 'XP için bölüm kazan', 'PASS CHEST!': 'PASS SANDIĞI!', 'Gumli Pass reward': 'Gumli Pass ödülü', 'Neon': 'Neon', 'Royal': 'Kraliyet',
+  'Earn XP by winning levels, finishing missions and playing the Weekly Cup.': 'Bölüm kazanarak, görev bitirerek ve Haftalık Kupa oynayarak XP kazan.',
   // weekly cup
-  '🏆 WEEKLY CUP': '🏆 HAFTALIK KUPA', 'WEEKLY CUP': 'HAFTALIK KUPA', 'Weekly Cup': 'Haftalık Kupa', 'League': 'Lig',
+  '🏆 WEEKLY CUP': '🏆 KUPA', 'WEEKLY CUP': 'HAFTALIK KUPA', 'Weekly Cup': 'Haftalık Kupa', 'League': 'Lig',
   '60 seconds. Every castle you destroy comes back stronger. Your best run counts.': '60 saniye. Yıktığın her kale daha güçlü geri gelir. En iyi denemen sayılır.',
   'Rivals are computer-controlled teams. Online leaderboard is coming soon.': 'Rakipler bilgisayar kontrollü takımlardır. Çevrimiçi sıralama yakında geliyor.',
   'Giant Week': 'Dev Haftası', 'Lucky Week': 'Şans Haftası', 'Boom Week': 'Bomba Haftası', 'Gold Week': 'Altın Haftası',

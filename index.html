@@ -38,8 +38,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2b1747;touch-action:n
 .menu{display:flex;flex-direction:column;gap:14px;width:min(320px,86vw);margin-top:auto}
 .menu .row{display:flex;gap:12px}.menu .row .btn{flex:1;font-size:17px}
 #play{font-size:28px;padding:18px}
-#levels,#shop,#champs,#missions,#event{background:rgba(43,23,71,.96)}
-.btn.ev{background:linear-gradient(#b46bff,#6a2fd6);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:19px;padding:10px 16px;border:3px solid #ffd23d}.btn.ev small{font-size:12px;font-weight:800;opacity:.9}.btn.ev.locked{filter:grayscale(.85);opacity:.7;border-color:#999}
+#levels,#shop,#champs,#missions,#event,#pass{background:rgba(43,23,71,.96)}
+.btn.ev{background:linear-gradient(#b46bff,#6a2fd6);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:15px!important;padding:9px 6px!important;border:3px solid #ffd23d}.btn.ev.ps{background:linear-gradient(#4cc3ff,#2a62d6)}.btn.ev small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}.btn.ev small{font-size:12px;font-weight:800;opacity:.9}.btn.ev.locked{filter:grayscale(.85);opacity:.7;border-color:#999}
 .evwrap{width:100%;max-width:460px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding-bottom:30px;touch-action:pan-y}
 .evprev{display:none;align-items:center;gap:10px;background:linear-gradient(#ffd23d,#f08a1a);border-radius:16px;padding:10px 12px;font-weight:900;color:#3b1a00}.evprev>div{flex:1}.evprev small{font-weight:800}.evprev .btn{font-size:15px;padding:9px 14px}
 .evcard{display:flex;gap:12px;align-items:center;background:linear-gradient(135deg,#7b45e0,#43208f);border:3px solid #b79bff;border-radius:20px;padding:12px}.evk{font-size:44px;width:64px;height:64px;display:grid;place-items:center;background:rgba(255,255,255,.12);border-radius:16px;flex:none}.evtx b{font-size:22px;display:block}.evtx p{margin:3px 0;font-size:14px;opacity:.9}.evtx small{color:#ffd23d;font-weight:900}
@@ -147,6 +147,20 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2b1747;touch-action:n
 #cap{position:fixed;left:0;right:0;top:9vh;text-align:center;font-size:44px;line-height:1.05;z-index:12;pointer-events:none;display:none;-webkit-text-stroke:3px #1c1030;paint-order:stroke fill;color:#fff;padding:0 12px}#cap em{font-style:normal;color:#ffd23d}
 body.capture #hud .top,body.capture #champ,body.capture #tip,body.capture #hint,body.capture #priv,body.capture #shieldPill,body.capture #banner,body.capture #result{display:none!important}body.capture #cap{display:block}body.capture .army{top:auto;bottom:12vh;font-size:34px;padding:6px 22px}body.capture .army .dot{width:26px;height:26px}
 #err{position:fixed;inset:0;display:none;z-index:50;background:#2b1747;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:18px}
+
+.atab{flex:1}
+.cball.can{border-radius:46% 46% 38% 38%;margin-top:10px}.cball.can::after{top:-16px;width:20px;height:32px;margin-left:-10px;border-radius:8px 8px 3px 3px;clip-path:none;background:var(--brl);border:3px solid #fff;box-sizing:border-box;transform:rotate(-14deg);transform-origin:50% 100%}
+.cball.can.twin::after{margin-left:-21px;box-shadow:16px 3px 0 -3px var(--brl),16px 3px 0 0 #fff}.cball.can.rapid::after{width:14px;height:38px;margin-left:-7px;top:-22px}.cball.can.fan::after{width:34px;height:24px;margin-left:-17px;top:-10px;border-radius:12px 12px 3px 3px}
+.ccard .cball.can{width:64px;height:58px}#chRew .cball.can{width:44px;height:40px}
+.ult{position:fixed;right:14px;bottom:calc(env(safe-area-inset-bottom) + 112px);width:70px;height:70px;border-radius:50%;border:4px solid #fff;pointer-events:auto;display:none;place-items:center;font-size:32px;padding:0;background:conic-gradient(#ff6bb0 var(--p,0%),rgba(0,0,0,.45) 0);box-shadow:0 5px 0 rgba(0,0,0,.3);filter:grayscale(.6);touch-action:none}
+.ult span{width:52px;height:52px;border-radius:50%;background:#3b1f78;display:grid;place-items:center}.ult.ready{filter:none;animation:pulse .7s infinite;box-shadow:0 0 22px #ff6bb0,0 5px 0 rgba(0,0,0,.3)}
+.pshead{width:100%;max-width:460px;display:flex;align-items:center;gap:12px;background:linear-gradient(135deg,#4cc3ff,#2a62d6);border-radius:18px;padding:10px 12px;margin-bottom:8px}.pstier{width:58px;height:58px;border-radius:14px;background:rgba(0,0,0,.25);display:flex;flex-direction:column;align-items:center;justify-content:center}.pstier small{font-size:10px;font-weight:900}.pstier b{font-size:28px;line-height:1}.psmid{flex:1}.psmid .gbar{height:14px}.psrow{display:flex;justify-content:space-between;font-size:12px;font-weight:800;margin-top:5px}
+.pscols{width:100%;max-width:460px;display:grid;grid-template-columns:1fr 38px 1fr;text-align:center;font-weight:900;font-size:13px;margin-bottom:4px}.pscols span:last-child{color:#ffd23d}
+.pslist{width:100%;max-width:460px;overflow-y:auto;display:flex;flex-direction:column;gap:5px;flex:1;touch-action:pan-y;padding-bottom:6px}
+.prow{display:grid;grid-template-columns:1fr 38px 1fr;gap:5px;align-items:stretch}.ptier{display:grid;place-items:center;border-radius:50%;width:34px;height:34px;align-self:center;background:rgba(255,255,255,.12);font-weight:900}.prow.on .ptier{background:#4cc3ff}.prow.next .ptier{background:#ffd23d;color:#3b1a00}
+.pcell{background:rgba(255,255,255,.07);border-radius:12px;padding:8px 6px;font-size:13px;font-weight:800;text-align:center;display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap;min-height:40px}.pcell.prem{background:rgba(255,210,61,.12)}.pcell.lock{opacity:.55}.prow.on .pcell:not(.got):not(.lock){outline:2px solid #3ff0b8}.pcell.got{opacity:.45;text-decoration:line-through}
+.psk{display:inline-block;width:18px;height:18px;border-radius:50%;vertical-align:-4px}
+.psbtns{width:100%;max-width:460px;display:flex;gap:8px;margin-top:8px}.psbtns .btn{flex:1;font-size:15px;padding:12px 8px}.psbtns .btn[disabled]{filter:grayscale(1);opacity:.6}
 </style>
 </head>
 <body>
@@ -161,8 +175,8 @@ body.capture #hud .top,body.capture #champ,body.capture #tip,body.capture #hint,
   <div class="menu">
     <div class="gift"><span>🎁</span><div class="gbar"><i id="homeSkin"></i></div><small id="homeSkinT">Next skin</small></div>
     <button class="btn g" id="play">PLAY · LEVEL 1</button>
-    <button class="btn ev" id="toEvent"><span data-i="🏆 WEEKLY CUP">🏆 WEEKLY CUP</span><small id="evHomeT"></small><i class="badge" id="evBadge"></i></button>
-    <div class="row"><button class="btn o" id="toChamps"><span data-i="👑 CHAMPIONS">👑 CHAMPIONS</span><i class="badge" id="champBadge"></i></button><button class="btn o" id="toMissions"><span data-i="📜 MISSIONS">📜 MISSIONS</span><i class="badge" id="misBadge"></i></button></div>
+    <div class="row"><button class="btn ev" id="toEvent"><span data-i="🏆 WEEKLY CUP">🏆 WEEKLY CUP</span><small id="evHomeT"></small><i class="badge" id="evBadge"></i></button><button class="btn ev ps" id="toPass"><span data-i="🎫 GUMLI PASS">🎫 GUMLI PASS</span><small id="passHomeT"></small><i class="badge" id="passBadge"></i></button></div>
+    <div class="row"><button class="btn o" id="toChamps"><span data-i="👑 ARMORY">👑 ARMORY</span><i class="badge" id="champBadge"></i></button><button class="btn o" id="toMissions"><span data-i="📜 MISSIONS">📜 MISSIONS</span><i class="badge" id="misBadge"></i></button></div>
     <div class="row three"><button class="btn p" id="toLevels" data-i="LEVELS">LEVELS</button><button class="btn p" id="toVillage" data-i="VILLAGE">VILLAGE</button><button class="btn p" id="toShop" data-i="SHOP">SHOP</button></div>
   </div>
 </div>
@@ -189,7 +203,8 @@ body.capture #hud .top,body.capture #champ,body.capture #tip,body.capture #hint,
   <button class="btn o ad" id="dClaim2" data-i="🎬 CLAIM x2">🎬 CLAIM x2</button><button class="btn d" id="dClaim" data-i="CLAIM">CLAIM</button></div></div>
 
 <div id="champs" class="scr">
-  <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t" data-i="Champions">Champions</h2><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div>
+  <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t" data-i="Armory">Armory</h2><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div>
+  <div class="tabs"><button class="tab atab on" data-a="champs" data-i="Champions">Champions</button><button class="tab atab" data-a="cans" data-i="Cannons">Cannons</button></div>
   <div class="cgrid" id="cgrid"></div>
 </div>
 
@@ -208,6 +223,15 @@ body.capture #hud .top,body.capture #champ,body.capture #tip,body.capture #hint,
     <div class="evlb" id="evLb"></div>
     <p class="evnote" data-i="Rivals are computer-controlled teams. Online leaderboard is coming soon.">Rivals are computer-controlled teams. Online leaderboard is coming soon.</p>
   </div>
+</div>
+
+<div id="pass" class="scr">
+  <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t" data-i="Gumli Pass">Gumli Pass</h2><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div>
+  <div class="pshead"><div class="pstier"><small data-i="TIER">TIER</small><b class="t" id="psTier">0</b></div><div class="psmid"><div class="gbar"><i id="psBar"></i></div><div class="psrow"><span id="psXp"></span><span id="psEnds"></span></div></div></div>
+  <div class="pscols"><span data-i="FREE">FREE</span><span></span><span data-i="PREMIUM">PREMIUM</span></div>
+  <div class="pslist" id="psList"></div>
+  <div class="psbtns"><button class="btn g" id="psClaim">CLAIM ALL</button><button class="btn ad" id="psBuy">Premium</button></div>
+  <p class="evnote" data-i="Earn XP by winning levels, finishing missions and playing the Weekly Cup.">Earn XP by winning levels, finishing missions and playing the Weekly Cup.</p>
 </div>
 
 <div id="evres" class="scr"><div class="panel rp">
@@ -244,6 +268,7 @@ body.capture #hud .top,body.capture #champ,body.capture #tip,body.capture #hint,
   <div class="pill shield" id="shieldPill">🛡️ <span id="shieldN">0</span></div>
   <div id="tip" class="t"></div>
   <div id="champ"><i></i><span data-i="CHAMPION">CHAMPION</span></div>
+  <button id="ult" class="ult"><span>☄️</span></button>
 </div>
 <div id="hint"><div class="hand">👆</div><p class="t" data-i="HOLD &amp; DRAG">HOLD &amp; DRAG</p></div>
 <div id="banner" class="t"></div>

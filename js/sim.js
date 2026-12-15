@@ -18,6 +18,8 @@ export function rng(seed) {
 export function isBoss(n) { return n % 5 === 0; }
 export const FACES = [['x', 10], ['/', 2], ['x', 3], ['K', 0]];
 
+// [interval multiplier, champion shot multiplier, barrel offsets]
+export const CANNON_T = { classic: [1, 1, [0]], twin: [1.6, 1, [-0.5, 0.5]], rapid: [0.74, 1.6, [0]], fan: [2.3, 1, [-0.9, 0, 0.9]] };
 export function genLevel(n, o = {}) {
   n = Math.max(1, Math.floor(n));
   const r = rng(o.seed !== undefined ? o.seed : n * 7919 + 13);
@@ -174,6 +176,7 @@ export function createSim(L, up = {}) {
     interval: Math.max(0.05, 0.125 * Math.pow(0.93, lvUp('rate'))),
     multi: lvUp('multi') * 0.08,
     champNeed: Math.max(18, 42 - lvUp('champ') * 3),
+    meteors: [], ultBase: 0, ultNeed: 55, ultOn: !!up.ult, ultUses: 0,
     P: pool(MAXP), E: pool(MAXE),
     bombs: [], maxChain: 0,
     gates: L.gates.map(g => Object.assign({}, g)), blades: L.blades.map(b => Object.assign({}, b)),
@@ -189,6 +192,10 @@ export function createSim(L, up = {}) {
     castles: 0, scoreBase: 0,
   };
   s.score = () => s.scoreBase + Math.max(0, s.baseMax - Math.max(0, s.baseHP));
+  { // cannon type: [interval x, champion shots x, barrel offsets]; level makes it fire faster
+    const C = CANNON_T[up.cannon] || CANNON_T.classic, clv = Math.max(1, Math.min(10, up.canLv | 0 || 1));
+    s.interval *= C[0] * Math.pow(0.96, clv - 1); s.offs = C[2];
+    s.champNeed = Math.max(6, Math.round(s.champNeed / C[0] * C[1])); }
   { const pw = (1 + 0.15 * Math.max(0, (up.champLv || 1) - 1)) * s.champMul;
     const T = { crown: [14, 14, 3.5], bomber: [10, 30, 3.8], tank: [42, 28, 2.6], frost: [14, 14, 3.5] }[s.ctype] || [14, 14, 3.5];
     s.champHP = Math.round(T[0] * pw); s.champDmg = Math.round(T[1] * pw); s.champSpd = T[2]; }
@@ -223,6 +230,34 @@ export function createSim(L, up = {}) {
     return i;
   }
   s.champProgress = () => s.shots / s.champNeed;
+  // Candy Meteor ultimate: charged by kills, drops 7 meteors on the enemies closest to your line
+  s.ultCharge = () => (s.ultOn ? Math.min(1, (s.kills - s.ultBase) / s.ultNeed) : 0);
+  s.useUlt = () => {
+    if (!s.ultOn || s.state !== 'play' || s.meteors.length || s.ultCharge() < 1) return false;
+    s.ultBase = 1e9; s.ultUses++;
+    const idx = []; for (let e = 0; e < E.n; e++) if (E.hp[e] > 0) idx.push(e);
+    idx.sort((a, b) => E.z[b] - E.z[a]);
+    for (let k = 0; k < 7; k++) {
+      let x, z;
+      if (idx.length) { const e = idx[Math.min(idx.length - 1, Math.floor(r() * Math.min(idx.length, 30)))]; x = E.x[e] + (r() - 0.5) * 1.5; z = E.z[e] - 1.2; }
+      else { x = (r() - 0.5) * 10; z = BASE_Z + 4 + r() * 6; }
+      x = Math.max(-HALF + 1, Math.min(HALF - 1, x)); z = Math.max(BASE_Z + 2, Math.min(LINE_Z - 2, z));
+      const t = 0.45 + k * 0.14; s.meteors.push({ x, z, t }); ev({ k: 'meteorFall', x, z, t });
+    }
+    ev({ k: 'ult' });
+    return true;
+  };
+  function meteorHit(m) {
+    const R2 = 3.3 * 3.3, boss = s.boss; let killed = 0;
+    for (let e = 0; e < E.n; e++) {
+      if (E.hp[e] <= 0) continue;
+      const dx = E.x[e] - m.x, dz = E.z[e] - m.z;
+      if (dx * dx + dz * dz < R2) { E.hp[e] -= E.t[e] === 1 ? 8 : 2; if (E.hp[e] <= 0) { killed++; s.kills++; ev({ k: 'pop', x: E.x[e], z: E.z[e], c: E.t[e] === 1 ? 2 : 1 }); if (E.t[e] === 4) queueBomb(E.x[e], E.z[e], 0); } }
+    }
+    if (boss && boss.hp > 0) { const dx = boss.x - m.x, dz = boss.z - m.z; if (dx * dx + dz * dz < 25) { const d = Math.round(boss.max * 0.03); boss.hp -= d; boss.hit = 0.12; ev({ k: 'bosshit', x: boss.x, z: boss.z, d }); } }
+    else if (!boss && m.z < BASE_Z + 6 && s.baseHP > 0) { const d = Math.round(s.baseMax * 0.025); s.baseHP -= d; ev({ k: 'basehit', x: m.x, z: m.z, d }); }
+    ev({ k: 'meteor', x: m.x, z: m.z, killed });
+  }
   const giantR = (hp) => 1.0 + Math.min(1.8, Math.sqrt(hp) * 0.12);
   s.giantR = giantR;
 
@@ -234,7 +269,7 @@ export function createSim(L, up = {}) {
       spawnP(s.cx, z, 1, 0);
       ev({ k: 'champ', x: s.cx });
     } else {
-      spawnP(s.cx + (r() - 0.5) * 0.3, z, 0, 0);
+      for (const o of s.offs) spawnP(s.cx + o + (r() - 0.5) * 0.3, z, 0, 0);
       if (r() < s.multi) spawnP(s.cx + (r() < 0.5 ? -0.7 : 0.7), z, 0, 0);
       ev({ k: 'shot', x: s.cx });
     }
@@ -248,6 +283,7 @@ export function createSim(L, up = {}) {
     }
     for (const b of s.blades) { b.x = b.x0 + Math.sin(s.t * b.sp + b.ph) * b.amp; b.a += dt * 9; }
     for (let gi = 0; gi < s.gates.length; gi++) { const g = s.gates[gi]; if (g.op !== 'R') continue; g.ft -= dt; if (g.ft <= 0) { g.ft = 0.45; g.fi = (g.fi + 1) % FACES.length; ev({ k: 'roulette', g: gi }); } }
+    for (let k = s.meteors.length - 1; k >= 0; k--) { const m = s.meteors[k]; m.t -= dt; if (m.t <= 0) { s.meteors.splice(k, 1); meteorHit(m); if (!s.meteors.length) s.ultBase = s.kills; } }
     // bombs waiting to go off (chain reactions)
     for (let k = s.bombs.length - 1; k >= 0; k--) { const b = s.bombs[k]; b.t -= dt; if (b.t <= 0) { s.bombs.splice(k, 1); explode(b); } }
     s.cx = Math.max(-HALF + 0.8, Math.min(HALF - 0.8, s.cx));

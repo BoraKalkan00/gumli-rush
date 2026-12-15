@@ -21,7 +21,7 @@ The grumpy Grumplings are marching on your line. Sweep your cannon, stop every w
 **Tags:** crowd, shooter, casual, offline
 **Content rating:** Everyone (cartoon creatures pop, no blood)
 **Ads:** Yes (AdMob rewarded + interstitial)
-**In-app purchases:** Yes — one-time product `no_ads` ("Remove Ads"). Create it in Play Console → Monetize → In-app products after the first AAB upload.
+**In-app purchases:** Yes — one-time product `no_ads` ("Remove Ads"). Create it in Play Console → Monetize → In-app products after the first AAB upload. Also create `gumli_pass` ("Gumli Pass Premium", a consumable bought once per 28-day season; unlocks the premium reward track).
 **Data safety:** Device or other IDs, app interactions and crash logs are collected by AdMob / GameAnalytics / Firebase for ads and analytics; not sold. Progress is stored on the device.
 **Privacy policy URL:** https://borakalkan00.github.io/gumli-rush/privacy.html (needs GitHub Pages on)
 

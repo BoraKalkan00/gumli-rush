@@ -50,3 +50,33 @@ export function applyMission(m, st) {
   else m.prog += add || 0;
   if (m.prog >= m.n) { m.prog = m.n; m.done = true; }
 }
+
+// Cannons: collected and upgraded with shards from chests, like champions.
+export const CANNONS = [
+  { id: 'classic', name: 'Jelly Cannon', color: 0x2fe0aa, unlock: 0, desc: 'A steady stream of Gumlis. Good at everything.' },
+  { id: 'twin', name: 'Twin Cannon', color: 0x4cc3ff, unlock: 15, desc: 'Two barrels: fires 2 Gumlis side by side.' },
+  { id: 'rapid', name: 'Rapid Cannon', color: 0xff6bb0, unlock: 25, desc: 'Fires super fast. Champions come a bit slower.' },
+  { id: 'fan', name: 'Fan Cannon', color: 0xffc21f, unlock: 35, desc: 'Fires 3 Gumlis at once in a fan.' },
+];
+
+// Gumli Pass: 28-day seasons, 30 tiers, a free track and a premium track (one purchase per season).
+export const PASS_TIERS = 30, PASS_XP = 60, SEASON_DAYS = 28;
+export function seasonOf(date = new Date()) {
+  const d0 = Date.UTC(2026, 0, 5), day = Math.floor((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - d0) / 86400000);
+  const id = Math.floor(day / SEASON_DAYS), startDay = id * SEASON_DAYS;
+  const end = new Date(2026, 0, 5); end.setDate(end.getDate() + startDay + SEASON_DAYS);
+  return { id, end: end.getTime() };
+}
+export function passReward(tier, premium) {
+  if (!premium) {
+    if (tier === PASS_TIERS) return { chest: 1, coins: 1000 };
+    if (tier % 5 === 0) return { chest: 1 };
+    if (tier % 3 === 0) return { keys: 1 };
+    return { coins: 80 + tier * 15 };
+  }
+  if (tier === 10) return { skin: 'neon' };
+  if (tier === PASS_TIERS) return { skin: 'royal', chest: 2 };
+  if (tier % 5 === 0) return { chest: 2 };
+  if (tier % 3 === 0) return { keys: 2, coins: 150 + tier * 20 };
+  return { coins: 200 + tier * 25 };
+}
