@@ -628,6 +628,7 @@ function startLevelNow(n, Lpre) {
   $('hint').style.display = (!S.tut && n === 1) ? 'block' : 'none';
   if (L.boss) setTimeout(() => banner(T('BOSS FIGHT!')), 200);
   tipIdx = 0; $('tip').classList.remove('on');
+  clearTimeout(bannerT); $('banner').classList.remove('on');
 }
 let bannerT = 0;
 function banner(txt) {
@@ -1246,6 +1247,22 @@ const TIPS = {
   7: [[0.5, 'Merge 25 Gumlis into a GIANT!']],
   8: [[0.5, '×10 or skull? Time your shot!']],
   9: [[0.5, 'Dodge the spinning blade!']],
+  11: [[0.5, 'Hit the bomb Grumplings. Their blasts chain!']],
+  12: [[0.5, 'The ×4 gate moves. Catch it!']],
+  13: [[0.5, 'Giants grow bigger through × gates!']],
+  14: [[0.5, 'Red gates eat your Gumlis. Avoid them!']],
+  16: [[0.5, 'Two blades! Watch the timing.']],
+  17: [[0.5, 'Take the ×4, then dodge the ÷2!']],
+  18: [[0.5, 'Follow the moving gates!']],
+  19: [[0.5, 'Fast Grumplings! Keep shooting.']],
+  21: [[0.5, 'Bombs + a Giant = huge chain!']],
+  22: [[0.5, 'Zigzag: left, right, left!']],
+  23: [[0.5, 'Stack all the multipliers!']],
+  24: [[0.5, 'Two roulettes. Feeling lucky?']],
+  26: [[0.5, 'Catch the fast ×4 and skip the red gate!']],
+  27: [[0.5, 'Grow a GIANT and smash through!']],
+  28: [[0.5, 'Blade storm! Stay in the gaps.']],
+  29: [[0.5, 'Everything at once. You can do it!']],
 };
 let tipIdx = 0, tipOff = 0;
 function tips() {

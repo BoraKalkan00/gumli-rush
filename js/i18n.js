@@ -51,6 +51,14 @@ const TR = {
   '{n} free Gumlis rush out at the start': 'Başlangıçta {n} bedava Gumli koşar', 'Blocks the first {n} Grumplings that reach your line': 'Çizgine ulaşan ilk {n} Grumpling\'i durdurur',
   'Not built yet. ': 'Henüz inşa edilmedi. ', 'Next: ': 'Sonraki: ', 'MAX LEVEL': 'MAKS SEVİYE', 'BUILD': 'İNŞA ET', 'UPGRADE': 'GELİŞTİR', 'Lv {n}': 'Sv {n}',
   // ads (web stand-in)
+  // level tips 11-30
+  'Hit the bomb Grumplings. Their blasts chain!': 'Bombalı Grumpling\'leri vur. Patlamalar zincirlenir!', 'The ×4 gate moves. Catch it!': '×4 kapısı hareket ediyor. Yakala!',
+  'Giants grow bigger through × gates!': 'Devler × kapılarından geçince büyür!', 'Red gates eat your Gumlis. Avoid them!': 'Kırmızı kapılar Gumlileri yer. Uzak dur!',
+  'Two blades! Watch the timing.': 'İki bıçak! Zamanlamana dikkat.', 'Take the ×4, then dodge the ÷2!': '×4\'ü al, sonra ÷2\'den kaç!',
+  'Follow the moving gates!': 'Hareket eden kapıları takip et!', 'Fast Grumplings! Keep shooting.': 'Hızlı Grumplingler! Atışı bırakma.',
+  'Bombs + a Giant = huge chain!': 'Bomba + Dev = dev zincir!', 'Zigzag: left, right, left!': 'Zikzak: sol, sağ, sol!', 'Stack all the multipliers!': 'Tüm çarpanları üst üste topla!',
+  'Two roulettes. Feeling lucky?': 'İki rulet. Şanslı hissediyor musun?', 'Catch the fast ×4 and skip the red gate!': 'Hızlı ×4\'ü yakala, kırmızı kapıyı atla!',
+  'Grow a GIANT and smash through!': 'DEV yap ve her şeyi ez!', 'Blade storm! Stay in the gaps.': 'Bıçak fırtınası! Boşluklarda kal.', 'Everything at once. You can do it!': 'Hepsi bir arada. Yapabilirsin!',
   // weekly cup
   '🏆 WEEKLY CUP': '🏆 HAFTALIK KUPA', 'WEEKLY CUP': 'HAFTALIK KUPA', 'Weekly Cup': 'Haftalık Kupa', 'League': 'Lig',
   '60 seconds. Every castle you destroy comes back stronger. Your best run counts.': '60 saniye. Yıktığın her kale daha güçlü geri gelir. En iyi denemen sayılır.',
