@@ -124,7 +124,11 @@ export function createSim(L, up = {}) {
     champMul: 1 + 0.25 * Math.max(0, up.hall | 0),
     reserve: Math.max(0, (up.barracks | 0) * 12),
     cap: Math.max(200, Math.min(MAXP, up.cap || MAXP)),
+    ctype: up.champType || 'crown',
   };
+  { const pw = (1 + 0.15 * Math.max(0, (up.champLv || 1) - 1)) * s.champMul;
+    const T = { crown: [14, 14, 3.5], bomber: [10, 30, 3.8], tank: [42, 28, 2.6], frost: [14, 14, 3.5] }[s.ctype] || [14, 14, 3.5];
+    s.champHP = Math.round(T[0] * pw); s.champDmg = Math.round(T[1] * pw); s.champSpd = T[2]; }
   const P = s.P, E = s.E;
   const head = new Int32Array(GCOLS * GROWS), next = new Int32Array(MAXP);
   const pRowN = new Float32Array(GROWS), pRowX = new Float32Array(GROWS), eRowN = new Float32Array(GROWS), eRowX = new Float32Array(GROWS);
@@ -146,7 +150,7 @@ export function createSim(L, up = {}) {
   function spawnP(x, z, t, m) {
     if (P.n >= s.cap) return -1;
     const i = P.n++;
-    P.x[i] = Math.max(-HALF + 0.45, Math.min(HALF - 0.45, x)); P.z[i] = z; P.t[i] = t; P.hp[i] = t === 1 ? Math.round(14 * s.champMul) : 1; P.m[i] = m; P.ph[i] = r() * 6.28; P.st[i] = 0.4;
+    P.x[i] = Math.max(-HALF + 0.45, Math.min(HALF - 0.45, x)); P.z[i] = z; P.t[i] = t; P.hp[i] = t === 1 ? s.champHP : 1; P.m[i] = m; P.ph[i] = r() * 6.28; P.st[i] = 0.4;
     return i;
   }
   function spawnE(x, z, t) {
@@ -198,7 +202,7 @@ export function createSim(L, up = {}) {
       if (P.hp[i] <= 0) continue;
       const champ = P.t[i] === 1, giant = P.t[i] === 3;
       const pz = P.z[i];
-      const z = pz - (champ ? 3.5 : giant ? 3.1 : 5.4) * dt;
+      const z = pz - (champ ? s.champSpd : giant ? 3.1 : 5.4) * dt;
       P.z[i] = z;
       let x = P.x[i];
       if (boss && boss.hp > 0 && z - boss.z < 7) {
@@ -261,23 +265,27 @@ export function createSim(L, up = {}) {
       if (boss && boss.hp > 0) {
         const dx = x - boss.x, dz = z - boss.z, rr = boss.r + (champ ? 0.8 : giant ? giantR(P.hp[i]) : 0.4);
         if (dx * dx + dz * dz < rr * rr) {
-          const dmg = champ ? Math.round(14 * s.champMul) : giant ? P.hp[i] * 2 : 1;
+          const dmg = champ ? s.champDmg : giant ? P.hp[i] * 2 : 1;
           boss.hp -= dmg; boss.hit = 0.12; P.hp[i] = 0;
           ev({ k: 'bosshit', x, z, d: dmg });
           continue;
         }
       }
       if (!boss && z <= BASE_Z + 3.4 + (giant ? giantR(P.hp[i]) - 0.5 : 0)) {
-        const dmg = champ ? Math.round(14 * s.champMul) : giant ? P.hp[i] * 2 : 1;
+        const dmg = champ ? s.champDmg : giant ? P.hp[i] * 2 : 1;
         s.baseHP -= dmg; P.hp[i] = 0;
         ev({ k: 'basehit', x, z, d: dmg });
       }
     }
 
-    // enemies
+    // enemies (frost champions slow everything around them)
+    const frost = [];
+    if (s.ctype === 'frost') for (let i = 0; i < P.n; i++) if (P.t[i] === 1 && P.hp[i] > 0) frost.push(P.x[i], P.z[i]);
     for (let i = 0; i < E.n; i++) {
       if (E.hp[i] <= 0) continue;
-      E.z[i] += (E.t[i] === 1 ? 1.8 : E.t[i] === 2 ? 4.1 : 2.9) * dt;
+      let slow = 1;
+      for (let f = 0; f < frost.length; f += 2) { const dx = E.x[i] - frost[f], dz = E.z[i] - frost[f + 1]; if (dx * dx + dz * dz < 13) { slow = 0.3; break; } }
+      E.z[i] += (E.t[i] === 1 ? 1.8 : E.t[i] === 2 ? 4.1 : 2.9) * dt * slow;
       for (const b of s.blades) { const dx = E.x[i] - b.x, dz = E.z[i] - b.z; if (dx * dx + dz * dz < b.r * b.r && E.t[i] !== 1) { E.hp[i] = 0; s.kills++; ev({ k: 'pop', x: E.x[i], z: E.z[i], c: 1 }); ev({ k: 'blade', x: E.x[i], z: E.z[i] }); if (E.t[i] === 4) queueBomb(E.x[i], E.z[i], 0); break; } }
       if (E.hp[i] <= 0) continue;
       const tx = steerTarget(E.x[i], E.z[i], 1, pRowN, pRowX);
@@ -316,6 +324,7 @@ export function createSim(L, up = {}) {
             const rp = P.t[p] === 1 ? 0.85 : 0.42, rr = re + rp;
             const dx = P.x[p] - ex, dz = P.z[p] - ez;
             if (dx * dx + dz * dz < rr * rr) {
+              if (P.t[p] === 1 && s.ctype === 'bomber') { P.hp[p] = 0; explode({ x: P.x[p], z: P.z[p], chain: 0, r: 3.2, champ: true }); if (E.hp[e] <= 0) break outer; continue; }
               const d = Math.min(P.hp[p], E.hp[e]);
               P.hp[p] -= d; E.hp[e] -= d;
               if (P.hp[p] <= 0) ev({ k: 'pop', x: P.x[p], z: P.z[p], c: 0 });
@@ -358,14 +367,14 @@ export function createSim(L, up = {}) {
   function spawnZ() { return BASE_Z + 3.8; }
   function queueBomb(x, z, chain) { if (s.bombs.length < 60) s.bombs.push({ x, z, chain, t: chain ? 0.13 : 0.05 }); }
   function explode(b) {
-    const R2 = 2.4 * 2.4; let killed = 0;
+    const R2 = (b.r || 2.4) * (b.r || 2.4); let killed = 0;
     for (let e = 0; e < E.n; e++) {
       if (E.hp[e] <= 0) continue;
       const dx = E.x[e] - b.x, dz = E.z[e] - b.z;
       if (dx * dx + dz * dz < R2) { E.hp[e] -= E.t[e] === 1 ? 3 : 1; if (E.hp[e] <= 0) { killed++; s.kills++; ev({ k: 'pop', x: E.x[e], z: E.z[e], c: E.t[e] === 1 ? 2 : 1 }); if (E.t[e] === 4) queueBomb(E.x[e], E.z[e], b.chain + 1); } }
     }
-    s.maxChain = Math.max(s.maxChain, b.chain + 1);
-    ev({ k: 'bomb', x: b.x, z: b.z, chain: b.chain + 1, killed });
+    if (!b.champ) s.maxChain = Math.max(s.maxChain, b.chain + 1);
+    ev({ k: b.champ ? 'champboom' : 'bomb', x: b.x, z: b.z, chain: b.chain + 1, killed });
   }
   function giantStep(i, dt) {
     const gx = P.x[i], gz = P.z[i], R0 = giantR(P.hp[i]);

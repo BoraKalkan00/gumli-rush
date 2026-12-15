@@ -38,7 +38,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2b1747;touch-action:n
 .menu{display:flex;flex-direction:column;gap:14px;width:min(320px,86vw);margin-top:auto}
 .menu .row{display:flex;gap:12px}.menu .row .btn{flex:1;font-size:17px}
 #play{font-size:28px;padding:18px}
-#levels,#shop{background:rgba(43,23,71,.96)}
+#levels,#shop,#champs,#missions{background:rgba(43,23,71,.96)}
 .hdr{width:100%;display:flex;align-items:center;gap:12px;margin-bottom:12px}.hdr h2{flex:1;margin:0;font-size:28px}
 .grid{width:100%;max-width:460px;overflow-y:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:6px 4px 30px;touch-action:pan-y}
 .card{aspect-ratio:3/4;border-radius:16px;background:linear-gradient(#7d4fd6,#4b2a8f);border:3px solid #a98bff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;position:relative;box-shadow:0 5px 0 rgba(0,0,0,.3)}
@@ -71,6 +71,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2b1747;touch-action:n
 @keyframes pop{0%{transform:scale(0)}70%{transform:scale(1.35)}}
 .reward{display:flex;justify-content:center;margin:10px 0 18px}
 .panel .btn{width:100%;margin-top:10px}
+#vig{position:fixed;inset:0;pointer-events:none;z-index:1;background:radial-gradient(ellipse at 50% 45%,transparent 55%,rgba(30,10,60,.38) 100%)}
 #flash{position:fixed;inset:0;pointer-events:none;background:#fff;opacity:0;z-index:9;transition:opacity .3s}
 
 .tabs{display:flex;gap:8px;width:100%;max-width:460px;margin-bottom:12px}.tab{flex:1;border:0;border-radius:14px;padding:10px;font:inherit;font-weight:900;font-size:16px;color:#fff;background:rgba(255,255,255,.1)}.tab.on{background:#6d35d9;box-shadow:0 4px 0 rgba(0,0,0,.3)}
@@ -105,22 +106,46 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2b1747;touch-action:n
 #iris.close{pointer-events:auto;animation:irisc .38s ease-in forwards}#iris.open{animation:iriso .42s ease-out forwards}
 @keyframes irisc{from{clip-path:circle(0% at 50% 50%)}to{clip-path:circle(75% at 50% 50%)}}@keyframes iriso{from{clip-path:circle(75% at 50% 50%)}to{clip-path:circle(0% at 50% 50%)}}
 #adsim{position:fixed;inset:0;z-index:60;background:#000;display:none;align-items:center;justify-content:center;text-align:center}#adsim b{font-size:24px}#adsim p{opacity:.6}#adsim span{font-size:48px;font-weight:900}
+
+.pill.key{font-size:16px;padding:6px 12px}
+.menu .row.three .btn{font-size:15px;padding:12px 6px}
+.btn{position:relative}.badge{position:absolute;top:-6px;right:-6px;min-width:22px;height:22px;border-radius:11px;background:#ff3d5e;font-style:normal;font-size:13px;display:none;place-items:center;padding:0 6px;box-shadow:0 2px 0 rgba(0,0,0,.3)}.badge.on{display:grid}
+.region{margin-top:2vh;text-align:center;background:rgba(0,0,0,.28);border-radius:16px;padding:8px 14px}.region b{font-size:16px;display:block;margin-bottom:6px}
+.castles{display:flex;gap:8px;justify-content:center;align-items:center}.castles i{width:22px;height:22px;border-radius:6px;background:rgba(255,255,255,.18);display:grid;place-items:center;font-style:normal;font-size:12px}.castles i.done{background:#3ff0b8;color:#0b5b45}.castles i.cur{background:#ffd23d;color:#4b228f;box-shadow:0 0 0 3px #fff}.castles i.boss{width:30px;height:30px;font-size:16px}
+.cgrid{width:100%;max-width:460px;display:grid;grid-template-columns:1fr 1fr;gap:12px;overflow-y:auto;padding-bottom:20px;touch-action:pan-y}
+.ccard{background:linear-gradient(#7d4fd6,#4b2a8f);border:3px solid #a98bff;border-radius:18px;padding:12px 10px;text-align:center;display:flex;flex-direction:column;gap:6px;align-items:center}.ccard.sel{border-color:#3ff0b8;box-shadow:0 0 0 3px #3ff0b8}.ccard.lock .cball{filter:brightness(.25)}
+.cball{width:64px;height:64px;border-radius:50%;box-shadow:inset -7px -9px 0 rgba(0,0,0,.18);position:relative}.cball::after{content:"";position:absolute;left:50%;top:-12px;width:30px;height:16px;margin-left:-15px;background:var(--acc,#ffd23d);clip-path:polygon(0 100%,0 0,25% 55%,50% 0,75% 55%,100% 0,100% 100%)}
+.ccard b{font-size:16px}.ccard small{font-size:12px;opacity:.8;min-height:44px}.ccard .lv{font-size:13px;color:#ffd23d}
+.ccard .gbar{width:100%;height:12px}.ccard .btn{font-size:14px;padding:9px 6px;width:100%}.ccard .btn[disabled]{filter:grayscale(1);opacity:.6}
+.msub{opacity:.75;margin:0 0 10px}.mlist{width:100%;max-width:460px;display:flex;flex-direction:column;gap:10px}
+.mis{background:rgba(255,255,255,.08);border-radius:16px;padding:12px;display:flex;align-items:center;gap:10px}.mis .tx{flex:1}.mis .tx b{display:block;font-size:16px;margin-bottom:6px}.mis .gbar{height:12px}.mis .btn{font-size:14px;padding:9px 10px;min-width:96px}.mis .btn[disabled]{filter:grayscale(1);opacity:.55}.mis.claimed{opacity:.5}
+#misBonus{margin-top:14px;width:min(380px,92vw)}#misBonus[disabled]{filter:grayscale(1);opacity:.5}
+#chest{background:radial-gradient(circle at 50% 40%,#7a43e0,#24103f 75%);justify-content:center}.chestwrap{text-align:center;width:min(360px,92vw)}
+.chestbox{position:relative;width:170px;height:140px;margin:20px auto;cursor:pointer}.chestbox .body{position:absolute;left:0;right:0;bottom:0;height:90px;border-radius:12px 12px 18px 18px;background:linear-gradient(#b06a2c,#7a4317);border:6px solid #ffd23d;box-sizing:border-box}
+.chestbox .lid{position:absolute;left:-4px;right:-4px;top:6px;height:56px;border-radius:40px 40px 10px 10px;background:linear-gradient(#c97d38,#8f5220);border:6px solid #ffd23d;box-sizing:border-box;transform-origin:50% 100%;transition:transform .45s cubic-bezier(.3,1.6,.5,1)}
+.chestbox .lock{position:absolute;left:50%;top:48px;width:34px;height:40px;margin-left:-17px;border-radius:8px;background:#ffd23d;box-shadow:inset 0 -4px 0 rgba(0,0,0,.2)}
+.chestbox.shake{animation:cshake .5s infinite}@keyframes cshake{0%,100%{transform:rotate(0)}25%{transform:rotate(-6deg) scale(1.04)}75%{transform:rotate(6deg) scale(1.04)}}
+.chestbox.open .lid{transform:translateY(-34px) rotate(-28deg)}.chestbox.open .lock{opacity:0}.chestbox.open::before{content:"";position:absolute;left:50%;top:40px;width:260px;height:260px;margin:-130px 0 0 -130px;border-radius:50%;background:radial-gradient(circle,rgba(255,230,120,.9),transparent 65%);animation:glow 1.2s ease-out}@keyframes glow{from{transform:scale(.2);opacity:1}to{transform:scale(1.4);opacity:0}}
+.chrew{display:flex;gap:12px;justify-content:center;min-height:90px;flex-wrap:wrap}.rw{background:rgba(0,0,0,.3);border-radius:16px;padding:10px 14px;display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:900;font-size:20px;animation:pop .45s backwards}.rw .cball{width:44px;height:44px}.rw .cball::after{top:-9px;width:22px;height:12px;margin-left:-11px}
+#chest .btn{width:100%;margin-top:10px}
+.keyrow{display:flex;justify-content:center;gap:8px;margin:2px 0 6px;font-size:26px}.keyrow i{font-style:normal;filter:grayscale(1) brightness(.5)}.keyrow i.on{filter:none;animation:pop .4s backwards}
 #err{position:fixed;inset:0;display:none;z-index:50;background:#2b1747;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:18px}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="flash"></div>
+<div id="flash"></div><div id="vig"></div>
 
 <div id="home" class="scr on">
-  <div class="top"><div class="pill"><div class="coin"></div><span class="coins">0</span></div><div style="display:flex;gap:8px"><button class="btn d ib" id="mus">🎵</button><button class="btn d ib" id="snd">🔊</button></div></div>
+  <div class="top"><div style="display:flex;gap:8px"><div class="pill"><div class="coin"></div><span class="coins">0</span></div><div class="pill key">🔑 <span class="keys">0/3</span></div></div><div style="display:flex;gap:8px"><button class="btn d ib" id="mus">🎵</button><button class="btn d ib" id="snd">🔊</button></div></div>
   <div class="logo t"><b>GUMLI</b><i>RUSH!</i></div>
+  <div class="region" id="region"><b id="regName">Sunny Meadow</b><div class="castles" id="regCastles"></div></div>
   <div class="mascot"><div class="s"></div><div class="b"></div><div class="e e1"></div><div class="e e2"></div><div class="m"></div></div>
   <div class="menu">
     <div class="gift"><span>🎁</span><div class="gbar"><i id="homeSkin"></i></div><small id="homeSkinT">Next skin</small></div>
     <button class="btn g" id="play">PLAY · LEVEL 1</button>
-    <div class="row"><button class="btn p" id="toLevels">LEVELS</button><button class="btn p" id="toVillage">VILLAGE</button></div>
-    <button class="btn o" id="toShop">SHOP</button>
+    <div class="row"><button class="btn o" id="toChamps">👑 CHAMPIONS<i class="badge" id="champBadge"></i></button><button class="btn o" id="toMissions">📜 MISSIONS<i class="badge" id="misBadge"></i></button></div>
+    <div class="row three"><button class="btn p" id="toLevels">LEVELS</button><button class="btn p" id="toVillage">VILLAGE</button><button class="btn p" id="toShop">SHOP</button></div>
   </div>
 </div>
 
@@ -145,6 +170,27 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2b1747;touch-action:n
 <div id="daily" class="scr"><div class="panel"><h1 class="t">Daily Gift</h1><div class="days" id="days"></div>
   <button class="btn o ad" id="dClaim2">🎬 CLAIM x2</button><button class="btn d" id="dClaim">CLAIM</button></div></div>
 
+<div id="champs" class="scr">
+  <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t">Champions</h2><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div>
+  <div class="cgrid" id="cgrid"></div>
+</div>
+
+<div id="missions" class="scr">
+  <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t">Daily Missions</h2><div class="pill key">🔑 <span class="keys">0/3</span></div></div>
+  <p class="msub" id="misReset">New missions in 0 h</p>
+  <div class="mlist" id="mlist"></div>
+  <button class="btn g big" id="misBonus">🎁 OPEN DAILY CHEST</button>
+</div>
+
+<div id="chest" class="scr"><div class="chestwrap">
+  <h1 class="t" id="chTitle">CHEST!</h1>
+  <div class="chestbox" id="chBox"><div class="lid"></div><div class="body"></div><div class="lock"></div></div>
+  <p class="t" id="chHint">Tap to open</p>
+  <div class="chrew" id="chRew"></div>
+  <button class="btn o ad big" id="chMore">🎬 OPEN ANOTHER</button>
+  <button class="btn g" id="chDone">COLLECT</button>
+</div></div>
+
 <div id="hud" class="scr">
   <div class="top"><button class="btn d ib" id="pauseBtn">❚❚</button><div class="t" id="lvl">LEVEL 1</div><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div>
   <div class="army t" id="army"><span class="dot"></span><b id="armyN">0</b></div>
@@ -163,6 +209,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2b1747;touch-action:n
   <h1 class="t" id="rTitle">COMPLETE!</h1>
   <div class="stars" id="rStars"><i>★</i><i>★</i><i>★</i></div>
   <div class="reward"><div class="pill big"><div class="coin"></div><span id="rCoins">+0</span></div></div>
+  <div class="keyrow" id="rKeys"></div>
   <div class="skinp" id="rSkin"><div class="sk" id="rSkinBall"></div><div class="gbar"><i id="rSkinBar"></i></div><b id="rSkinPct">0%</b></div>
   <button class="btn o ad big" id="rX3">🎬 CLAIM x3</button>
   <button class="btn g" id="rNext">CONTINUE</button>
@@ -180,7 +227,6 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2b1747;touch-action:n
   <h1 class="t">NEW SKIN!</h1><div class="sk big" id="nsBall"></div><p class="t" id="nsName"></p>
   <button class="btn g" id="nsUse">USE IT</button><button class="btn d" id="nsLater">LATER</button>
 </div></div>
-  <button class="btn g" id="rNext">NEXT LEVEL</button><button class="btn p" id="rRetry">RETRY</button><button class="btn d" id="rHome">HOME</button></div></div>
 
 <a href="privacy.html" id="priv" style="position:fixed;bottom:calc(env(safe-area-inset-bottom) + 4px);right:10px;font-size:11px;color:rgba(255,255,255,.45);z-index:12">Privacy</a>
 <div id="fxl"></div><div id="praise" class="t"></div><canvas id="conf"></canvas><div id="iris"></div>
