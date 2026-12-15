@@ -56,9 +56,15 @@ jobs:
         if: env.UPLOAD_KS != ''
         run: |
           set -o pipefail
-          printf '%s' "$UPLOAD_KS" | tr -d ' \r\n' | base64 -d > upload.jks
+          touch build.log
+          CLEAN=$(printf '%s' "$UPLOAD_KS" | tr -d ' \r\n')
+          echo "keystore secret: ${#CLEAN} characters (expected about 3512)" | tee -a build.log
+          if ! printf '%s' "$CLEAN" | base64 -d > upload.jks 2>>build.log; then echo "ERROR: UPLOAD_KEYSTORE_B64 is not valid base64 - paste the whole content of keystore_base64.txt" | tee -a build.log; exit 1; fi
+          echo "decoded keystore: $(stat -c %s upload.jks) bytes (expected 2632)" | tee -a build.log
           PASS=$(printf '%s' "$UPLOAD_PASS" | tr -d '\r\n')
-          keytool -list -keystore upload.jks -storepass "$PASS" 2>&1 | tee -a build.log | head -5
+          echo "password secret: ${#PASS} characters (expected 24)" | tee -a build.log
+          if ! keytool -list -keystore upload.jks -storepass "$PASS" > /dev/null 2>>build.log; then echo "ERROR: UPLOAD_KEYSTORE_PASSWORD does not open the keystore - paste the content of password.txt" | tee -a build.log; exit 1; fi
+          echo "keystore opened OK" | tee -a build.log
           # release builds run lint "vital" checks that can stop the build on harmless warnings
           printf '\nandroid { lint { checkReleaseBuilds false\n abortOnError false } }\n' >> android/app/build.gradle
           (cd android && ./gradlew bundleRelease --no-daemon --stacktrace 2>&1 | tee -a ../build.log | tail -40)
