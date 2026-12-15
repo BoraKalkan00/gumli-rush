@@ -11,7 +11,7 @@ export const champUpCoins = (lv) => Math.round(150 * Math.pow(1.6, lv - 1));
 export const champPower = (lv) => 1 + 0.15 * (lv - 1);
 
 export const REGIONS = ['Sunny Meadow', 'Dusty Dunes', 'Frost Peaks', 'Shadow Woods'];
-export function regionOf(level) { const r = Math.floor((level - 1) / 5); return { idx: r, name: REGIONS[r % 4] + (r >= 4 ? ' ' + (Math.floor(r / 4) + 1) : ''), first: r * 5 + 1 }; }
+export function regionOf(level) { const r = Math.floor((level - 1) / 5); return { idx: r, base: REGIONS[r % 4], num: r >= 4 ? Math.floor(r / 4) + 1 : 0, name: REGIONS[r % 4] + (r >= 4 ? ' ' + (Math.floor(r / 4) + 1) : ''), first: r * 5 + 1 }; }
 
 export const KEYS_PER_CHEST = 3;
 export function chestRewards(level, rnd = Math.random) {
@@ -29,6 +29,7 @@ const MDEFS = [
   { id: 'x10', text: 'Hit ×10 on the roulette {n} times', tiers: [5, 20, 40], min: 8 },
   { id: 'chain', text: 'Make a chain of {n} explosions', tiers: [3, 4, 6], min: 11 },
 ];
+export const MTEXT = Object.fromEntries(MDEFS.map(m => [m.id, m.text]));
 function seeded(str) { let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 10000) / 10000; }; }
 export function makeMissions(day, level) {
   const r = seeded(day), pool = MDEFS.filter(m => level >= m.min), out = [];

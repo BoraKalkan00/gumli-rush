@@ -30,7 +30,7 @@ jobs:
         run: mkdir -p ~/.android && cp signing/debug.keystore ~/.android/debug.keystore
       - name: Create Android project (Capacitor 9, Android 16 / API 36)
         run: |
-          npm i @capacitor/core@9 @capacitor/cli@9 @capacitor/android@9 @capacitor/assets@4 @capacitor/app@9 @capacitor-community/admob@9
+          npm i @capacitor/core@9 @capacitor/cli@9 @capacitor/android@9 @capacitor/assets@4 @capacitor/app@9 @capacitor-community/admob@9 @capgo/native-purchases@9
           npx cap add android
           npx capacitor-assets generate --android --iconBackgroundColor '#6d35d9' --splashBackgroundColor '#2b1747'
           # Google Play requires targetSdk >= 36 for new apps and updates from 31 Aug 2026 (Capacitor 9 ships 37)

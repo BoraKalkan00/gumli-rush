@@ -139,46 +139,46 @@ body.capture #hud .top,body.capture #champ,body.capture #tip,body.capture #hint,
 <div id="flash"></div><div id="vig"></div>
 
 <div id="home" class="scr on">
-  <div class="top"><div style="display:flex;gap:8px"><div class="pill"><div class="coin"></div><span class="coins">0</span></div><div class="pill key">🔑 <span class="keys">0/3</span></div></div><div style="display:flex;gap:8px"><button class="btn d ib" id="mus">🎵</button><button class="btn d ib" id="snd">🔊</button></div></div>
+  <div class="top"><div style="display:flex;gap:8px"><div class="pill"><div class="coin"></div><span class="coins">0</span></div><div class="pill key">🔑 <span class="keys">0/3</span></div></div><div style="display:flex;gap:8px"><button class="btn d ib" id="langBtn" style="font-size:15px">EN</button><button class="btn d ib" id="mus">🎵</button><button class="btn d ib" id="snd">🔊</button></div></div>
   <div class="logo t"><b>GUMLI</b><i>RUSH!</i></div>
   <div class="region" id="region"><b id="regName">Sunny Meadow</b><div class="castles" id="regCastles"></div></div>
   <div class="mascot"><div class="s"></div><div class="b"></div><div class="e e1"></div><div class="e e2"></div><div class="m"></div></div>
   <div class="menu">
     <div class="gift"><span>🎁</span><div class="gbar"><i id="homeSkin"></i></div><small id="homeSkinT">Next skin</small></div>
     <button class="btn g" id="play">PLAY · LEVEL 1</button>
-    <div class="row"><button class="btn o" id="toChamps">👑 CHAMPIONS<i class="badge" id="champBadge"></i></button><button class="btn o" id="toMissions">📜 MISSIONS<i class="badge" id="misBadge"></i></button></div>
-    <div class="row three"><button class="btn p" id="toLevels">LEVELS</button><button class="btn p" id="toVillage">VILLAGE</button><button class="btn p" id="toShop">SHOP</button></div>
+    <div class="row"><button class="btn o" id="toChamps"><span data-i="👑 CHAMPIONS">👑 CHAMPIONS</span><i class="badge" id="champBadge"></i></button><button class="btn o" id="toMissions"><span data-i="📜 MISSIONS">📜 MISSIONS</span><i class="badge" id="misBadge"></i></button></div>
+    <div class="row three"><button class="btn p" id="toLevels" data-i="LEVELS">LEVELS</button><button class="btn p" id="toVillage" data-i="VILLAGE">VILLAGE</button><button class="btn p" id="toShop" data-i="SHOP">SHOP</button></div>
   </div>
 </div>
 
 <div id="levels" class="scr">
-  <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t">Levels</h2><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div>
+  <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t" data-i="Levels">Levels</h2><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div>
   <div class="grid" id="grid"></div>
 </div>
 
 <div id="shop" class="scr">
-  <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t">Shop</h2><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div>
-  <div class="tabs"><button class="tab on" data-t="ups">Upgrades</button><button class="tab" data-t="skins">Skins</button></div>
+  <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t" data-i="Shop">Shop</h2><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div>
+  <div class="tabs"><button class="tab on" data-t="ups" data-i="Upgrades">Upgrades</button><button class="tab" data-t="skins" data-i="Skins">Skins</button></div>
   <div class="ups" id="ups"></div>
 </div>
 
 <div id="village" class="scr">
-  <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t">Village</h2><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div>
+  <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t" data-i="Village">Village</h2><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div>
   <div class="vrow"><button class="btn o" id="vCollect" style="display:none;align-items:center;gap:6px">COLLECT</button><button class="btn g ad" id="vCollect2" style="display:none">🎬 x2</button></div>
-  <p class="t vhint" id="vHint">Tap a plot to build</p>
+  <p class="t vhint" id="vHint" data-i="Tap a plot to build">Tap a plot to build</p>
   <div class="panel" id="vPanel"><h3 class="t" id="vName"></h3><p id="vDesc"></p><p id="vNext" class="next"></p><button class="btn o" id="vBuy"></button></div>
 </div>
 
-<div id="daily" class="scr"><div class="panel"><h1 class="t">Daily Gift</h1><div class="days" id="days"></div>
-  <button class="btn o ad" id="dClaim2">🎬 CLAIM x2</button><button class="btn d" id="dClaim">CLAIM</button></div></div>
+<div id="daily" class="scr"><div class="panel"><h1 class="t" data-i="Daily Gift">Daily Gift</h1><div class="days" id="days"></div>
+  <button class="btn o ad" id="dClaim2" data-i="🎬 CLAIM x2">🎬 CLAIM x2</button><button class="btn d" id="dClaim" data-i="CLAIM">CLAIM</button></div></div>
 
 <div id="champs" class="scr">
-  <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t">Champions</h2><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div>
+  <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t" data-i="Champions">Champions</h2><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div>
   <div class="cgrid" id="cgrid"></div>
 </div>
 
 <div id="missions" class="scr">
-  <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t">Daily Missions</h2><div class="pill key">🔑 <span class="keys">0/3</span></div></div>
+  <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t" data-i="Daily Missions">Daily Missions</h2><div class="pill key">🔑 <span class="keys">0/3</span></div></div>
   <p class="msub" id="misReset">New missions in 0 h</p>
   <div class="mlist" id="mlist"></div>
   <button class="btn g big" id="misBonus">🎁 OPEN DAILY CHEST</button>
@@ -187,10 +187,10 @@ body.capture #hud .top,body.capture #champ,body.capture #tip,body.capture #hint,
 <div id="chest" class="scr"><div class="chestwrap">
   <h1 class="t" id="chTitle">CHEST!</h1>
   <div class="chestbox" id="chBox"><div class="lid"></div><div class="body"></div><div class="lock"></div></div>
-  <p class="t" id="chHint">Tap to open</p>
+  <p class="t" id="chHint" data-i="Tap to open">Tap to open</p>
   <div class="chrew" id="chRew"></div>
-  <button class="btn o ad big" id="chMore">🎬 OPEN ANOTHER</button>
-  <button class="btn g" id="chDone">COLLECT</button>
+  <button class="btn o ad big" id="chMore" data-i="🎬 OPEN ANOTHER">🎬 OPEN ANOTHER</button>
+  <button class="btn g" id="chDone" data-i="COLLECT">COLLECT</button>
 </div></div>
 
 <div id="hud" class="scr">
@@ -198,13 +198,13 @@ body.capture #hud .top,body.capture #champ,body.capture #tip,body.capture #hint,
   <div class="army t" id="army"><span class="dot"></span><b id="armyN">0</b></div>
   <div class="pill shield" id="shieldPill">🛡️ <span id="shieldN">0</span></div>
   <div id="tip" class="t"></div>
-  <div id="champ"><i></i><span>CHAMPION</span></div>
+  <div id="champ"><i></i><span data-i="CHAMPION">CHAMPION</span></div>
 </div>
-<div id="hint"><div class="hand">👆</div><p class="t">HOLD &amp; DRAG</p></div>
+<div id="hint"><div class="hand">👆</div><p class="t" data-i="HOLD &amp; DRAG">HOLD &amp; DRAG</p></div>
 <div id="banner" class="t"></div>
 
-<div id="pause" class="scr"><div class="panel"><h1 class="t">Paused</h1>
-  <button class="btn g" id="resume">RESUME</button><button class="btn p" id="restart">RESTART</button><button class="btn d" id="quit">HOME</button></div></div>
+<div id="pause" class="scr"><div class="panel"><h1 class="t" data-i="Paused">Paused</h1>
+  <button class="btn g" id="resume" data-i="RESUME">RESUME</button><button class="btn p" id="restart" data-i="RESTART">RESTART</button><button class="btn d" id="quit" data-i="HOME">HOME</button></div></div>
 
 <div id="result" class="scr"><div class="top rtop"><span></span><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div><div class="panel rp">
   <div class="rlv t" id="rLv">LEVEL 1</div>
@@ -219,21 +219,21 @@ body.capture #hud .top,body.capture #champ,body.capture #tip,body.capture #hint,
 </div></div>
 
 <div id="revive" class="scr"><div class="panel rp">
-  <h1 class="t">THEY BROKE<br>THROUGH!</h1>
+  <h1 class="t" data-i="THEY BROKE&lt;br&gt;THROUGH!">THEY BROKE<br>THROUGH!</h1>
   <div class="ring"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" class="bg"/><circle cx="50" cy="50" r="44" class="fg" id="revRing"/></svg><span id="revN">5</span></div>
-  <button class="btn g ad big" id="revYes">🎬 REVIVE</button>
-  <button class="btn d" id="revNo">No thanks</button>
+  <button class="btn g ad big" id="revYes" data-i="🎬 REVIVE">🎬 REVIVE</button>
+  <button class="btn d" id="revNo" data-i="No thanks">No thanks</button>
 </div></div>
 
 <div id="newskin" class="scr"><div class="panel rp">
-  <h1 class="t">NEW SKIN!</h1><div class="sk big" id="nsBall"></div><p class="t" id="nsName"></p>
-  <button class="btn g" id="nsUse">USE IT</button><button class="btn d" id="nsLater">LATER</button>
+  <h1 class="t" data-i="NEW SKIN!">NEW SKIN!</h1><div class="sk big" id="nsBall"></div><p class="t" id="nsName"></p>
+  <button class="btn g" id="nsUse" data-i="USE IT">USE IT</button><button class="btn d" id="nsLater" data-i="LATER">LATER</button>
 </div></div>
 
-<a href="privacy.html" id="priv" style="position:fixed;bottom:calc(env(safe-area-inset-bottom) + 4px);right:10px;font-size:11px;color:rgba(255,255,255,.45);z-index:12">Privacy</a>
+<a href="privacy.html" id="priv" style="position:fixed;bottom:calc(env(safe-area-inset-bottom) + 4px);right:10px;font-size:11px;color:rgba(255,255,255,.45);z-index:12" data-i="Privacy">Privacy</a>
 <div id="fxl"></div><div id="praise" class="t"></div><div id="cap" class="t"></div><canvas id="conf"></canvas><div id="iris"></div>
-<div id="adsim"><div><b>Ad (test)</b><p>Real ads appear here in the Android app.</p><span>3</span></div></div>
-<div id="err"><div><div style="font-size:48px">😵</div><p class="t">Your device could not start 3D graphics.<br>Please update your browser and try again.</p></div></div>
+<div id="adsim"><div><b>Ad (test)</b><p data-i="Real ads appear here in the Android app.">Real ads appear here in the Android app.</p><span>3</span></div></div>
+<div id="err"><div><div style="font-size:48px">😵</div><p class="t" data-i="Your device could not start 3D graphics.&lt;br&gt;Please update your browser and try again.">Your device could not start 3D graphics.<br>Please update your browser and try again.</p></div></div>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

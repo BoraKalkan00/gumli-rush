@@ -1,9 +1,11 @@
 import * as THREE from '../lib/three.module.min.js';
 import { FACES, genLevel, createSim, isBoss, HALF, CANNON_Z, LINE_Z, BASE_Z, MAXP, MAXE } from './sim.js';
 import { createFX } from './fx.js';
+import { t as T, getLang, setLang, applyDom } from './i18n.js';
 import { createCastleFX } from './castle.js';
-import { CHAMPS, champMaxLv, champUpShards, champUpCoins, regionOf, KEYS_PER_CHEST, chestRewards, makeMissions, applyMission } from './meta.js';
-import { initAds, showRewarded, maybeInterstitial } from './ads.js';
+import { CHAMPS, champMaxLv, champUpShards, champUpCoins, regionOf, KEYS_PER_CHEST, chestRewards, makeMissions, applyMission, MTEXT } from './meta.js';
+import { initAds, showRewarded, maybeInterstitial, setNoAds } from './ads.js';
+import { iapInit, buyNoAds, restoreNoAds } from './iap.js';
 import { CFG, fetchRemote } from './config.js';
 import { initAnalytics, progression, design, adEvent, coins as trackCoins, fbEvent, errorEvent } from './analytics.js';
 window.addEventListener('error', (e) => errorEvent((e.message || 'error') + ' @' + (e.filename || '').split('/').pop() + ':' + (e.lineno || 0)));
@@ -15,7 +17,7 @@ const TEST = /[?&]test/.test(location.search);
 
 // ---------- save ----------
 const KEY = 'gumli_rush_v1';
-const DEF = { lv: 1, stars: {}, coins: 0, up: { rate: 0, multi: 0, champ: 0, income: 0 }, b: { mine: 0, wall: 0, hall: 0, barracks: 0 }, mineT: 0, skin: 'mint', owned: ['mint'], daily: { n: 0, last: '' }, skinP: 0, freeT: 0, tier: '', att: {}, tutG: 0, champSel: 'crown', champs: { crown: { lv: 1, sh: 0, own: 1 }, bomber: { lv: 1, sh: 0, own: 0 }, tank: { lv: 1, sh: 0, own: 0 }, frost: { lv: 1, sh: 0, own: 0 } }, keys: 0, mis: { day: '', list: [], bonus: 0 }, sound: 1, music: 1, tut: 0 };
+const DEF = { lv: 1, stars: {}, coins: 0, up: { rate: 0, multi: 0, champ: 0, income: 0 }, b: { mine: 0, wall: 0, hall: 0, barracks: 0 }, mineT: 0, skin: 'mint', owned: ['mint'], daily: { n: 0, last: '' }, skinP: 0, freeT: 0, tier: '', att: {}, tutG: 0, noAds: 0, champSel: 'crown', champs: { crown: { lv: 1, sh: 0, own: 1 }, bomber: { lv: 1, sh: 0, own: 0 }, tank: { lv: 1, sh: 0, own: 0 }, frost: { lv: 1, sh: 0, own: 0 } }, keys: 0, mis: { day: '', list: [], bonus: 0 }, sound: 1, music: 1, tut: 0 };
 function load() {
   const d = JSON.parse(JSON.stringify(DEF));
   try {
@@ -32,7 +34,7 @@ function load() {
       if (Number.isFinite(s.freeT)) d.freeT = s.freeT;
       if (['low', 'mid', 'high'].includes(s.tier)) d.tier = s.tier;
       if (s.att && typeof s.att === 'object') d.att = s.att;
-      d.tutG = s.tutG ? 1 : 0;
+      d.tutG = s.tutG ? 1 : 0; d.noAds = s.noAds ? 1 : 0;
       if (s.champs && typeof s.champs === 'object') for (const k in d.champs) if (s.champs[k]) d.champs[k] = { lv: Math.max(1, Math.min(10, s.champs[k].lv | 0)), sh: Math.max(0, s.champs[k].sh | 0), own: k === 'crown' || s.champs[k].own ? 1 : 0 };
       if (typeof s.champSel === 'string' && d.champs[s.champSel] && d.champs[s.champSel].own) d.champSel = s.champSel;
       if (Number.isFinite(s.keys)) d.keys = Math.max(0, Math.min(30, s.keys | 0));
@@ -435,7 +437,7 @@ function clearLevel() {
 const FACE_COL = [0xffc21f, 0xff3d5e, 0x2fe0aa, 0x2a1838];
 function faceText(i) { const f = FACES[i]; return f[0] === 'x' ? '×' + f[1] : f[0] === '/' ? '÷' + f[1] : '💀'; }
 function gateColor(g) { return g.op === 'R' ? FACE_COL[g.fi] : g.op === 'M' ? 0xa45cff : g.op === '-' || g.op === '/' ? 0xff3d5e : g.op === 'x' ? (g.val >= 4 ? 0xffc21f : g.val >= 3 ? 0x2fe0aa : 0x26b6ff) : 0x7b5cff; }
-function gateText(g) { return g.op === 'R' ? faceText(g.fi) : g.op === 'M' ? 'MERGE ' + g.held + '/' + g.val : g.op === 'x' ? '×' + g.val : g.op === '+' ? '+' + g.val : g.op === '/' ? '÷2' : '−' + Math.max(0, g.left); }
+function gateText(g) { return g.op === 'R' ? faceText(g.fi) : g.op === 'M' ? T('MERGE {a}/{b}', { a: g.held, b: g.val }) : g.op === 'x' ? '×' + g.val : g.op === '+' ? '+' + g.val : g.op === '/' ? '÷2' : '−' + Math.max(0, g.left); }
 function buildGate(g) {
   const grp = new THREE.Group();
   const col = gateColor(g);
@@ -616,10 +618,10 @@ function startLevelNow(n) {
   combo = 0; timeScale = 1; slowT = 0; winCam = 0; praiseLv = 0; peakArmy = 0; dmgAcc = 0;
   if (L.boss) bossObj = buildBoss(); else baseObj = buildBase();
   cannon.position.x = 0; cannon.visible = true; resultShown = false; FX.n = 0;
-  $('lvl').textContent = (L.boss ? 'BOSS · ' : 'LEVEL ') + n;
+  $('lvl').textContent = L.boss ? T('BOSS · {n}', { n }) : T('LEVEL {n}', { n });
   show('hud'); mode = 'play';
   $('hint').style.display = (!S.tut && n === 1) ? 'block' : 'none';
-  if (L.boss) setTimeout(() => banner('BOSS FIGHT!'), 200);
+  if (L.boss) setTimeout(() => banner(T('BOSS FIGHT!')), 200);
   tipIdx = 0; $('tip').classList.remove('on');
 }
 let bannerT = 0;
@@ -638,10 +640,10 @@ function refreshCoins() {
   for (const e of document.querySelectorAll('.coins')) e.textContent = fmt(S.coins);
   for (const e of document.querySelectorAll('.keys')) e.textContent = Math.min(S.keys, 99) + '/' + KEYS_PER_CHEST;
   try { refreshHome(); } catch (e) { /* before init */ }
-  $('play').textContent = 'PLAY · LEVEL ' + S.lv;
+  $('play').textContent = T('PLAY · LEVEL {n}', { n: S.lv });
   let ns = null; try { ns = nextSkin(); } catch (e) { ns = null; }
   document.querySelector('.gift').style.display = ns ? 'flex' : 'none';
-  $('homeSkin').style.width = S.skinP + '%'; $('homeSkinT').textContent = 'New skin ' + S.skinP + '%';
+  $('homeSkin').style.width = S.skinP + '%'; $('homeSkinT').textContent = T('New skin {n}%', { n: S.skinP });
 }
 function fmt(v) { return v >= 10000 ? (v / 1000).toFixed(1) + 'k' : String(v); }
 
@@ -684,8 +686,8 @@ function sendLevelEnd(result, stars) {
 }
 function showWin() {
   if (!pend || !pend.win) return;
-  $('rLv').textContent = (isBoss(pend.lv) ? 'BOSS ' : 'LEVEL ') + pend.lv;
-  $('rTitle').textContent = isBoss(pend.lv) ? 'REGION CONQUERED!' : 'COMPLETE!';
+  $('rLv').textContent = T(isBoss(pend.lv) ? 'BOSS {n}' : 'LEVEL {n}', { n: pend.lv });
+  $('rTitle').textContent = T(isBoss(pend.lv) ? 'REGION CONQUERED!' : 'COMPLETE!');
   const kr = $('rKeys'), kOld = Math.min(KEYS_PER_CHEST, pend.keysBefore), kNew = Math.min(KEYS_PER_CHEST, S.keys);
   kr.innerHTML = Array.from({ length: KEYS_PER_CHEST }, (_, i) => `<i class="${i < kOld ? 'on' : ''}">🔑</i>`).join('');
   for (let i = kOld; i < kNew; i++) setTimeout(() => { kr.children[i].className = 'on'; play('coin', 0.5, 1.5); }, 1200 + (i - kOld) * 200);
@@ -700,18 +702,18 @@ function showWin() {
     $('rSkinBar').style.transition = 'none'; $('rSkinBar').style.width = pend.before + '%'; $('rSkinPct').textContent = pend.before + '%';
     setTimeout(() => { $('rSkinBar').style.transition = ''; $('rSkinBar').style.width = pend.after + '%'; countUp($('rSkinPct'), pend.before, pend.after, 900, '', '%'); }, 1100);
   } else sk.style.display = 'none';
-  $('rX3').style.display = 'block'; $('rX3').innerHTML = `🎬 CLAIM <span class="coin" style="display:inline-block;width:22px;height:22px;vertical-align:-3px"></span>${pend.coins * CFG.reward_mult}`;
+  $('rX3').style.display = 'block'; $('rX3').innerHTML = T('🎬 CLAIM {n}', { n: `<span class="coin" style="display:inline-block;width:22px;height:22px;vertical-align:-3px"></span>${pend.coins * CFG.reward_mult}` });
   adEvent('offer', true, 'x3');
-  $('rNext').textContent = 'CONTINUE'; $('rNext').className = 'btn g';
+  $('rNext').textContent = T('CONTINUE'); $('rNext').className = 'btn g';
   show('result'); FXD.confetti();
 }
 function showLose() {
   pend = pend || { win: false, coins: 5 + curLv * 2, lv: curLv, claimed: false };
   if (!pend.claimed) { pend.claimed = true; S.coins += pend.coins; save(); }
-  $('rLv').textContent = (isBoss(pend.lv) ? 'BOSS ' : 'LEVEL ') + pend.lv;
-  $('rTitle').textContent = 'DEFEATED'; $('rStars').style.display = 'none'; $('rSkin').style.display = 'none'; $('rKeys').style.display = 'none';
+  $('rLv').textContent = T(isBoss(pend.lv) ? 'BOSS {n}' : 'LEVEL {n}', { n: pend.lv });
+  $('rTitle').textContent = T('DEFEATED'); $('rStars').style.display = 'none'; $('rSkin').style.display = 'none'; $('rKeys').style.display = 'none';
   $('rCoins').textContent = '+' + pend.coins; $('rX3').style.display = 'none';
-  $('rNext').textContent = 'TRY AGAIN'; $('rNext').className = 'btn g';
+  $('rNext').textContent = T('TRY AGAIN'); $('rNext').className = 'btn g';
   show('result');
 }
 function countUp(el, a, b, ms, pre = '', post = '') {
@@ -740,7 +742,7 @@ function afterWin(usedAd) {
     const ns = nextSkin();
     if (ns) {
       S.owned.push(ns.id); S.skinP = 0; save(); design('skin:unlock:' + ns.id);
-      $('nsBall').style.background = skinCss(ns); $('nsName').textContent = ns.name + ' Gumli';
+      $('nsBall').style.background = skinCss(ns); $('nsName').textContent = T('{name} Gumli', { name: T(ns.name) });
       show('newskin'); FXD.confetti(); sfx.praise(3);
       $('nsUse').onclick = () => { sfx.click(); S.skin = ns.id; save(); applySkin(); go(); };
       $('nsLater').onclick = () => { sfx.click(); go(); };
@@ -763,7 +765,7 @@ function doRevive() {
   design('revive:accept');
   showRewarded('revive').then((ok) => {
     if (!ok || !sim) { showLose(); return; }
-    sim.revive(CFG.revive_shield); pend = null; resultShown = false; mode = 'play'; show('hud'); FXD.praise('REVIVED!', '#3ff0b8'); sfx.praise(2); shake = 0.4;
+    sim.revive(CFG.revive_shield); pend = null; resultShown = false; mode = 'play'; show('hud'); FXD.praise(T('REVIVED!'), '#3ff0b8'); sfx.praise(2); shake = 0.4;
   });
 }
 function vib(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (e) { /* not supported */ } }
@@ -786,27 +788,27 @@ function handleEvents() {
       case 'gatebreak': { const o = gateObjs[e.g]; if (o) { o.userData.gone = 0.001; burst(o.position.x, 1.2, o.position.z, 40, 5, 7); ring(o.position.x, o.position.z, 4, 0xff3d5e); } sfx.boomS(); shake = Math.max(shake, 0.3); haptic(40, 0); break; }
       case 'blade': if (Math.random() < 0.5) burst(e.x, 0.9, e.z, 2, 6, 6); sfx.blade(); break;
       case 'shot': cannon.userData.recoil = 0.12; if (Math.random() < 0.3) sfx.shot(); break;
-      case 'champ': lvlStats.champs++; cannon.userData.recoil = 0.35; sfx.champ(); ring(e.x, CANNON_Z - 2, 3, 0xffd23d); FXD.praise('CHAMPION!', '#ffd23d'); shake = Math.max(shake, 0.3); haptic(35, 0); burst(e.x, 1.5, CANNON_Z - 2, 30, 2, 6); break;
+      case 'champ': lvlStats.champs++; cannon.userData.recoil = 0.35; sfx.champ(); ring(e.x, CANNON_Z - 2, 3, 0xffd23d); FXD.praise(T('CHAMPION!'), '#ffd23d'); shake = Math.max(shake, 0.3); haptic(35, 0); burst(e.x, 1.5, CANNON_Z - 2, 30, 2, 6); break;
       case 'basehit': if (baseObj) baseObj.userData.hit = 0.15; dmgAcc += e.d; burst(e.x, 1.2, BASE_Z + 2, e.d > 1 ? 20 : 2, e.d > 1 ? 2 : 4, 5); sfx.hit(); haptic(5, 160); if (e.d > 1) bigHit(e.x, BASE_Z + 3); break;
       case 'bosshit': dmgAcc += e.d; burst(e.x, 1.5, e.z, e.d > 1 ? 20 : 2, e.d > 1 ? 2 : 4, 5); sfx.hit(); haptic(5, 160); if (e.d > 1) bigHit(e.x, e.z); break;
-      case 'wave': banner('INCOMING!'); break;
+      case 'wave': banner(T('INCOMING!')); break;
       case 'roulette': if (Math.random() < 0.5) play('click', 0.18, 1.6); break;
       case 'rouletteHit': { if (e.f === 0) lvlStats.x10++; gateStats['roulette_' + FACES[e.f][0] + FACES[e.f][1]] = (gateStats['roulette_' + FACES[e.f][0] + FACES[e.f][1]] | 0) + 1; const o = gateObjs[e.g]; if (o) { o.userData.flash = 0.15; if (e.f === 0 && o.userData.jackT !== Math.floor(sim.t)) { o.userData.jackT = Math.floor(sim.t); const [sx, sy] = toScreen(o.position.x, 3.2, o.position.z); FXD.float(sx, sy, '×10!', 'gold'); ring(o.position.x, o.position.z, 3, 0xffc21f); } } break; }
       case 'champboom': {
         burst(e.x, 1, e.z, 50, 2, 9); burst(e.x, 1.2, e.z, 30, 5, 8); ring(e.x, e.z, 7, 0xff8a1a); ring(e.x, e.z, 4, 0xffffff); CF.dust(e.x, 0.6, e.z, 4, 5, 0x9a8a7a);
         sfx.boom(); shake = Math.max(shake, 0.55); haptic(40, 0); if (hitStopCd <= 0) { hitStop = 0.07; hitStopCd = 0.4; }
-        if (e.killed > 2) { const [sx, sy] = toScreen(e.x, 3, e.z); FXD.float(sx, sy, 'BOOM ×' + e.killed, 'gold'); }
+        if (e.killed > 2) { const [sx, sy] = toScreen(e.x, 3, e.z); FXD.float(sx, sy, T('BOOM ×{n}', { n: e.killed }), 'gold'); }
         break;
       }
       case 'bomb': {
         burst(e.x, 0.8, e.z, 14 + e.chain * 3, 2, 7); burst(e.x, 1, e.z, 8, 5, 6); ring(e.x, e.z, 4.8, 0xff8a1a); CF.dust(e.x, 0.6, e.z, 2.2, 2, 0x9a8a7a);
         play('boom_s', 0.55, Math.min(2, 0.9 + e.chain * 0.12)); shake = Math.max(shake, 0.2 + Math.min(0.4, e.chain * 0.05)); haptic(12, 60);
-        if (e.chain >= 3 && e.chain > (sim.chainShown | 0)) { sim.chainShown = e.chain; FXD.praise('CHAIN ×' + e.chain + '!', '#ff8a1a'); if (e.chain >= 5 && hitStopCd <= 0) { hitStop = 0.05; hitStopCd = 0.4; } }
+        if (e.chain >= 3 && e.chain > (sim.chainShown | 0)) { sim.chainShown = e.chain; FXD.praise(T('CHAIN ×{n}!', { n: e.chain }), '#ff8a1a'); if (e.chain >= 5 && hitStopCd <= 0) { hitStop = 0.05; hitStopCd = 0.4; } }
         break;
       }
       case 'mergeIn': { const o = gateObjs[e.g]; if (o) { o.userData.flash = 0.1; o.userData.bounce = Math.max(o.userData.bounce, 0.08); } gateStats.merge = (gateStats.merge | 0) + 1; if (popBudget-- > 0) play('pop', 0.3, 1.4 + Math.random() * 0.3); haptic(6, 120); break; }
-      case 'giant': lvlStats.giants++; burst(e.x, 1.5, e.z, 60, 0, 8); burst(e.x, 2, e.z, 30, 2, 6); ring(e.x, e.z, 6, 0xa45cff); sfx.merge(); FXD.praise('GIANT GUMLI!', '#3ff0b8'); shake = Math.max(shake, 0.5); hitStop = 0.08; haptic(60, 0); design('hook:merge:giant', e.hp); break;
-      case 'giantgrow': { const [sx, sy] = toScreen(e.x, 4, e.z); FXD.float(sx, sy, 'BIGGER!', 'gold'); play('merge', 0.6, 1.3); ring(e.x, e.z, 4, 0x3ff0b8); break; }
+      case 'giant': lvlStats.giants++; burst(e.x, 1.5, e.z, 60, 0, 8); burst(e.x, 2, e.z, 30, 2, 6); ring(e.x, e.z, 6, 0xa45cff); sfx.merge(); FXD.praise(T('GIANT GUMLI!'), '#3ff0b8'); shake = Math.max(shake, 0.5); hitStop = 0.08; haptic(60, 0); design('hook:merge:giant', e.hp); break;
+      case 'giantgrow': { const [sx, sy] = toScreen(e.x, 4, e.z); FXD.float(sx, sy, T('BIGGER!'), 'gold'); play('merge', 0.6, 1.3); ring(e.x, e.z, 4, 0x3ff0b8); break; }
       case 'stomp': CF.dust(e.x, 0.3, e.z, 2.5, 2); ring(e.x, e.z, e.r * 1.1, 0xffffff); burst(e.x, 0.3, e.z, 8, 4, 5); sfx.stomp(); shake = Math.max(shake, 0.22); haptic(15, 200); break;
       case 'giantdie': burst(e.x, 1.5, e.z, 50, 0, 8); sfx.boomS(); break;
       case 'shield': burst(e.x, 1, LINE_Z, 10, 3, 4); tone(900, 0.1, 'triangle', 0.06, 500); break;
@@ -953,6 +955,8 @@ on('play', () => startLevel(S.lv));
 on('toLevels', () => { buildGrid(); show('levels'); });
 on('toShop', () => { buildShop(); show('shop'); });
 on('toVillage', enterVillage);
+on('langBtn', () => { setLang(getLang() === 'tr' ? 'en' : 'tr'); $('langBtn').textContent = getLang().toUpperCase(); refreshCoins(); design('lang:' + getLang()); });
+$('langBtn').textContent = getLang().toUpperCase(); applyDom();
 on('toChamps', () => { buildChamps(); show('champs'); });
 on('toMissions', () => { buildMissions(); show('missions'); });
 on('misBonus', () => { if (!S.mis.list.every(m => m.claimed) || S.mis.bonus) return; S.mis.bonus = 1; save(); openChest('daily', () => { buildMissions(); show('missions'); }); });
@@ -1025,7 +1029,7 @@ function checkDaily() {
   if (S.daily.last !== dayStr(y)) S.daily.n = 0;
   const n = S.daily.n % 7;
   adEvent('offer', true, 'daily_x2');
-  $('days').innerHTML = DAILY.map((c, i) => `<div class="${i < n ? 'got' : i === n ? 'today' : ''}">Day ${i + 1}<span class="coin"></span>${c}</div>`).join('');
+  $('days').innerHTML = DAILY.map((c, i) => `<div class="${i < n ? 'got' : i === n ? 'today' : ''}">${T('Day {n}', { n: i + 1 })}<span class="coin"></span>${c}</div>`).join('');
   show('daily');
 }
 function claimDaily(mult = 1) {
@@ -1060,8 +1064,8 @@ function buildSkins() {
   for (const k of SKINS) {
     const own = S.owned.includes(k.id), sel = S.skin === k.id, col = '#' + k.c.toString(16).padStart(6, '0');
     const d = document.createElement('div'); d.className = 'up' + (sel ? ' sel' : '');
-    d.innerHTML = `<div class="sw" style="background:radial-gradient(circle at 35% 30%,#fff8,${col} 55%)"></div><div class="tx"><b>${k.name}</b><small>${own ? (sel ? 'Equipped' : 'Owned') : 'Gumli color'}</small></div>
-      <button class="btn ${sel ? 'd' : own ? 'g' : 'o'}" ${sel || (!own && S.coins < k.cost) ? 'disabled' : ''}>${sel ? 'IN USE' : own ? 'USE' : `<span class="coin"></span>${fmt(k.cost)}`}</button>`;
+    d.innerHTML = `<div class="sw" style="background:radial-gradient(circle at 35% 30%,#fff8,${col} 55%)"></div><div class="tx"><b>${T(k.name)}</b><small>${T(own ? (sel ? 'Equipped' : 'Owned') : 'Gumli color')}</small></div>
+      <button class="btn ${sel ? 'd' : own ? 'g' : 'o'}" ${sel || (!own && S.coins < k.cost) ? 'disabled' : ''}>${sel ? T('IN USE') : own ? T('USE') : `<span class="coin"></span>${fmt(k.cost)}`}</button>`;
     d.querySelector('button').addEventListener('click', () => {
       if (!S.owned.includes(k.id)) { if (S.coins < k.cost) return; S.coins -= k.cost; S.owned.push(k.id); sfx.coin(); trackCoins(false, k.cost, 'skin', k.id); design('skin:buy:' + k.id); }
       S.skin = k.id; save(); applySkin(); buildShop(); refreshCoins();
@@ -1073,17 +1077,23 @@ function buildShop() {
   for (const t of document.querySelectorAll('.tab')) t.classList.toggle('on', t.dataset.t === shopTab);
   if (shopTab === 'skins') return buildSkins();
   const box = $('ups'); box.innerHTML = '';
+  const na = document.createElement('div'); na.className = 'up';
+  const naBtn = S.noAds ? `<button class="btn d" disabled>✓</button>` : IAP.available ? `<button class="btn g" data-a="buy">${IAP.price || 'BUY'}</button>` : `<button class="btn d" disabled style="font-size:11px">${T('Available in the Android app')}</button>`;
+  na.innerHTML = `<div class="ic">🚫</div><div class="tx"><b>${T(S.noAds ? 'Ads removed ✓' : 'Remove Ads')}</b><small>${T('No more ads between levels. Bonus videos stay optional.')}</small>${IAP.native && !S.noAds ? `<small><a href="#" data-a="restore" style="color:#ffd23d">${T('Restore purchases')}</a></small>` : ''}</div>${naBtn}`;
+  const bb = na.querySelector('[data-a=buy]'); if (bb) bb.addEventListener('click', () => { sfx.click(); design('iap:noads:tap'); buyNoAds().then((ok) => { if (ok) { grantNoAds('buy'); } }); });
+  const rb = na.querySelector('[data-a=restore]'); if (rb) rb.addEventListener('click', (e) => { e.preventDefault(); restoreNoAds().then((ok) => { if (ok) grantNoAds('restore'); }); });
+  box.appendChild(na);
   const wait = Math.max(0, CFG.free_coins_cd_min * 60 - (Date.now() - S.freeT) / 1000), gift = 100 + S.lv * 15;
   if (wait <= 0) adEvent('offer', true, 'free_coins');
   const fr = document.createElement('div'); fr.className = 'up';
-  fr.innerHTML = `<div class="ic">🎁</div><div class="tx"><b>Free coins</b><small>${wait > 0 ? 'Ready in ' + Math.ceil(wait / 60) + ' min' : 'Watch a short video'}</small></div><button class="btn ad" ${wait > 0 ? 'disabled' : ''}>🎬 <span class="coin"></span>${fmt(gift)}</button>`;
+  fr.innerHTML = `<div class="ic">🎁</div><div class="tx"><b>${T('Free coins')}</b><small>${wait > 0 ? T('Ready in {n} min', { n: Math.ceil(wait / 60) }) : T('Watch a short video')}</small></div><button class="btn ad" ${wait > 0 ? 'disabled' : ''}>🎬 <span class="coin"></span>${fmt(gift)}</button>`;
   fr.querySelector('button').addEventListener('click', () => showRewarded('free_coins').then((ok) => { if (!ok) return; trackCoins(true, gift, 'reward', 'free_coins'); S.coins += gift; S.freeT = Date.now(); save(); sfx.coin(); buildShop(); refreshCoins(); }));
   box.appendChild(fr);
   for (const u of UPS) {
     const lv = S.up[u.k], maxed = lv >= 10, cost = upCost(lv);
     const d = document.createElement('div'); d.className = 'up';
-    d.innerHTML = `<div class="ic">${u.ic}</div><div class="tx"><b>${u.name}</b><small>${u.desc}</small><div class="lvbar">${Array.from({ length: 10 }, (_, i) => `<i class="${i < lv ? 'f' : ''}"></i>`).join('')}</div></div>
-      <button class="btn ${maxed ? 'd' : 'o'}" ${maxed || S.coins < cost ? 'disabled' : ''}>${maxed ? 'MAX' : `<span class="coin"></span>${fmt(cost)}`}</button>`;
+    d.innerHTML = `<div class="ic">${u.ic}</div><div class="tx"><b>${T(u.name)}</b><small>${T(u.desc)}</small><div class="lvbar">${Array.from({ length: 10 }, (_, i) => `<i class="${i < lv ? 'f' : ''}"></i>`).join('')}</div></div>
+      <button class="btn ${maxed ? 'd' : 'o'}" ${maxed || S.coins < cost ? 'disabled' : ''}>${maxed ? T('MAX') : `<span class="coin"></span>${fmt(cost)}`}</button>`;
     d.querySelector('button').addEventListener('click', () => {
       if (S.up[u.k] >= 10 || S.coins < upCost(S.up[u.k])) return;
       const c = upCost(S.up[u.k]); S.coins -= c; S.up[u.k]++; save(); sfx.coin(); buildShop(); refreshCoins();
@@ -1116,10 +1126,10 @@ applySkin();
 // ---------- village (base building) ----------
 const VX = 140;
 const BLD = [
-  { k: 'mine', name: 'Gold Mine', ic: '⛏️', pos: [-4.6, -4.2], desc: (l) => `Makes ${MINE[l]} coins per hour (stores up to 8 h)` },
-  { k: 'hall', name: 'Champion Hall', ic: '👑', pos: [4.6, -4.2], desc: (l) => `Champions are ${25 * l}% stronger` },
-  { k: 'barracks', name: 'Barracks', ic: '🏕️', pos: [-4.6, 4.4], desc: (l) => `${12 * l} free Gumlis rush out at the start` },
-  { k: 'wall', name: 'Shield Wall', ic: '🛡️', pos: [4.6, 4.4], desc: (l) => `Blocks the first ${3 * l} Grumplings that reach your line` },
+  { k: 'mine', name: 'Gold Mine', ic: '⛏️', pos: [-4.6, -4.2], desc: (l) => T('Makes {n} coins per hour (stores up to 8 h)', { n: MINE[l] }) },
+  { k: 'hall', name: 'Champion Hall', ic: '👑', pos: [4.6, -4.2], desc: (l) => T('Champions are {n}% stronger', { n: 25 * l }) },
+  { k: 'barracks', name: 'Barracks', ic: '🏕️', pos: [-4.6, 4.4], desc: (l) => T('{n} free Gumlis rush out at the start', { n: 12 * l }) },
+  { k: 'wall', name: 'Shield Wall', ic: '🛡️', pos: [4.6, 4.4], desc: (l) => T('Blocks the first {n} Grumplings that reach your line', { n: 3 * l }) },
 ];
 const MINE = [0, 30, 70, 130, 220, 350];
 const BCOST = [150, 400, 900, 2000, 4500];
@@ -1186,19 +1196,19 @@ function mineStored() {
 let selPad = null;
 function selectPad(g) {
   selPad = g; const b = g.userData.b, lv = S.b[b.k];
-  $('vName').textContent = `${b.ic} ${b.name}` + (lv ? `  ·  Lv ${lv}` : '');
-  $('vDesc').textContent = lv ? b.desc(lv) : 'Not built yet. ' + b.desc(1);
+  $('vName').textContent = `${b.ic} ${T(b.name)}` + (lv ? '  ·  ' + T('Lv {n}', { n: lv }) : '');
+  $('vDesc').textContent = lv ? b.desc(lv) : T('Not built yet. ') + b.desc(1);
   const btn = $('vBuy');
-  if (lv >= 5) { btn.innerHTML = 'MAX LEVEL'; btn.disabled = true; btn.className = 'btn d'; }
-  else { const c = BCOST[lv]; btn.innerHTML = `${lv ? 'UPGRADE' : 'BUILD'} <span class="coin"></span>${fmt(c)}`; btn.disabled = S.coins < c; btn.className = 'btn o'; }
-  if (lv < 5) $('vNext').textContent = 'Next: ' + b.desc(lv + 1); else $('vNext').textContent = '';
+  if (lv >= 5) { btn.innerHTML = T('MAX LEVEL'); btn.disabled = true; btn.className = 'btn d'; }
+  else { const c = BCOST[lv]; btn.innerHTML = `${T(lv ? 'UPGRADE' : 'BUILD')} <span class="coin"></span>${fmt(c)}`; btn.disabled = S.coins < c; btn.className = 'btn o'; }
+  if (lv < 5) $('vNext').textContent = T('Next: ') + b.desc(lv + 1); else $('vNext').textContent = '';
   for (const p of pads) p.userData.pad.material.color.setHex(p === g ? 0x3ff0b8 : 0xc9b48f);
   $('vPanel').style.display = 'block';
 }
 function refreshMineBtn() {
   const v = mineStored(), b = $('vCollect');
   b.style.display = S.b.mine ? 'flex' : 'none';
-  b.innerHTML = `COLLECT <span class="coin"></span>${fmt(v)}`; b.disabled = v < 1;
+  b.innerHTML = `${T('COLLECT')} <span class="coin"></span>${fmt(v)}`; b.disabled = v < 1;
   const b2 = $('vCollect2'); b2.style.display = S.b.mine && v >= 10 ? 'block' : 'none';
 }
 
@@ -1211,13 +1221,16 @@ const TIPS = {
   4: [[0.5, 'Some gates move. Time your shots!']],
   5: [[0.8, 'Stop the boss before it reaches your line!']],
   6: [[0.5, 'Get stronger in the Shop and the Village']],
+  7: [[0.5, 'Merge 25 Gumlis into a GIANT!']],
+  8: [[0.5, '×10 or skull? Time your shot!']],
+  9: [[0.5, 'Dodge the spinning blade!']],
 };
 let tipIdx = 0, tipOff = 0;
 function tips() {
   const list = TIPS[curLv]; const el = $('tip');
   if (tipOff && sim.t > tipOff) { el.classList.remove('on'); tipOff = 0; }
   if (!list || tipIdx >= list.length || sim.t < list[tipIdx][0]) return;
-  el.textContent = list[tipIdx][1]; el.classList.add('on'); tipOff = sim.t + 4; tipIdx++;
+  el.textContent = T(list[tipIdx][1]); el.classList.add('on'); tipOff = sim.t + 4; tipIdx++;
 }
 function music() {
   const want = S.music && ac && ac.state === 'running' && SND.music && !document.hidden;
@@ -1244,10 +1257,10 @@ function buildChamps() {
     const need = own ? champUpShards(st.lv) : c.unlock, cost = champUpCoins(st.lv);
     const d = document.createElement('div'); d.className = 'ccard' + (sel ? ' sel' : '') + (own ? '' : ' lock');
     let btns;
-    if (!own) btns = `<button class="btn ${st.sh >= c.unlock ? 'g' : 'd'}" data-a="unlock" ${st.sh >= c.unlock ? '' : 'disabled'}>${st.sh >= c.unlock ? 'UNLOCK' : '🔒 ' + st.sh + '/' + c.unlock}</button>`;
-    else btns = `<button class="btn ${sel ? 'd' : 'g'}" data-a="sel" ${sel ? 'disabled' : ''}>${sel ? 'IN BATTLE' : 'USE'}</button>` +
-      (maxed ? `<button class="btn d" disabled>MAX</button>` : `<button class="btn o" data-a="up" ${st.sh >= need && S.coins >= cost ? '' : 'disabled'}>⬆ <span class="coin" style="display:inline-block;width:16px;height:16px;vertical-align:-2px"></span>${fmt(cost)}</button>`);
-    d.innerHTML = `<div class="cball" style="${champCss(c)}"></div><b>${c.name}</b><span class="lv">${own ? 'Level ' + st.lv : 'Locked'}</span><small>${c.desc}</small>
+    if (!own) btns = `<button class="btn ${st.sh >= c.unlock ? 'g' : 'd'}" data-a="unlock" ${st.sh >= c.unlock ? '' : 'disabled'}>${st.sh >= c.unlock ? T('UNLOCK') : '🔒 ' + st.sh + '/' + c.unlock}</button>`;
+    else btns = `<button class="btn ${sel ? 'd' : 'g'}" data-a="sel" ${sel ? 'disabled' : ''}>${sel ? T('IN BATTLE') : T('USE')}</button>` +
+      (maxed ? `<button class="btn d" disabled>${T('MAX')}</button>` : `<button class="btn o" data-a="up" ${st.sh >= need && S.coins >= cost ? '' : 'disabled'}>⬆ <span class="coin" style="display:inline-block;width:16px;height:16px;vertical-align:-2px"></span>${fmt(cost)}</button>`);
+    d.innerHTML = `<div class="cball" style="${champCss(c)}"></div><b>${T(c.name)}</b><span class="lv">${own ? T('Level {n}', { n: st.lv }) : T('Locked')}</span><small>${T(c.desc)}</small>
       <div class="gbar"><i style="width:${Math.min(100, st.sh / need * 100)}%"></i></div><span class="lv">🃏 ${st.sh}/${maxed ? '—' : need}</span>${btns}`;
     d.querySelectorAll('button[data-a]').forEach(b => b.addEventListener('click', () => {
       const a = b.dataset.a; sfx.click();
@@ -1270,7 +1283,7 @@ let chestState = null;
 function openChest(kind, then) {
   const r = chestRewards(S.lv), tgt = shardTarget();
   chestState = { kind, then, r, tgt, opened: false, extra: false };
-  $('chTitle').textContent = kind === 'daily' ? 'DAILY CHEST!' : kind === 'ad' ? 'BONUS CHEST!' : 'CHEST!';
+  $('chTitle').textContent = T(kind === 'daily' ? 'DAILY CHEST!' : kind === 'ad' ? 'BONUS CHEST!' : 'CHEST!');
   $('chBox').className = 'chestbox shake'; $('chHint').style.display = 'block'; $('chRew').innerHTML = '';
   $('chMore').style.display = 'none'; $('chDone').style.display = 'none';
   show('chest'); play('whoosh', 0.6); design('chest:' + kind);
@@ -1280,7 +1293,7 @@ function chestOpen() {
   chestState.opened = true; const { r, tgt } = chestState;
   $('chBox').className = 'chestbox open'; $('chHint').style.display = 'none'; sfx.boomS(); sfx.praise(3); vib([30, 30, 60]);
   S.coins += r.coins; S.champs[tgt.id].sh += r.shards; save(); trackCoins(true, r.coins, 'chest', chestState.kind);
-  $('chRew').innerHTML = `<div class="rw"><div class="coin" style="width:44px;height:44px"></div>+${r.coins}</div><div class="rw" style="animation-delay:.25s"><div class="cball" style="${champCss(tgt)}"></div>🃏 +${r.shards}<small style="font-size:12px">${tgt.name}</small></div>`;
+  $('chRew').innerHTML = `<div class="rw"><div class="coin" style="width:44px;height:44px"></div>+${r.coins}</div><div class="rw" style="animation-delay:.25s"><div class="cball" style="${champCss(tgt)}"></div>🃏 +${r.shards}<small style="font-size:12px">${T(tgt.name)}</small></div>`;
   setTimeout(() => { FXD.confetti(); $('chDone').style.display = 'block'; if (!chestState.extra && chestState.kind !== 'ad') { $('chMore').style.display = 'block'; adEvent('offer', true, 'chest_more'); } }, 600);
   refreshCoins();
 }
@@ -1291,7 +1304,7 @@ function missionsEnsure() {
 function missionsUpdate(st) {
   missionsEnsure(); let newly = 0;
   for (const m of S.mis.list) { const was = m.done; applyMission(m, st); if (m.done && !was) newly++; }
-  save(); if (newly) setTimeout(() => FXD.praise('MISSION DONE!', '#3ff0b8'), 900);
+  save(); if (newly) setTimeout(() => FXD.praise(T('MISSION DONE!'), '#3ff0b8'), 900);
 }
 function misClaimable() { missionsEnsure(); return S.mis.list.filter(m => m.done && !m.claimed).length + (S.mis.list.every(m => m.claimed) && !S.mis.bonus ? 1 : 0); }
 function buildMissions() {
@@ -1299,7 +1312,7 @@ function buildMissions() {
   const box = $('mlist'); box.innerHTML = '';
   for (const m of S.mis.list) {
     const d = document.createElement('div'); d.className = 'mis' + (m.claimed ? ' claimed' : '');
-    d.innerHTML = `<div class="tx"><b>${m.text}</b><div class="gbar"><i style="width:${m.prog / m.n * 100}%"></i></div><small>${m.prog}/${m.n}</small></div>
+    d.innerHTML = `<div class="tx"><b>${T(MTEXT[m.id] || m.text, { n: m.n })}</b><div class="gbar"><i style="width:${m.prog / m.n * 100}%"></i></div><small>${m.prog}/${m.n}</small></div>
       <button class="btn ${m.done && !m.claimed ? 'g' : 'd'}" ${m.done && !m.claimed ? '' : 'disabled'}>${m.claimed ? '✓' : `<span class="coin" style="display:inline-block;width:16px;height:16px;vertical-align:-2px"></span>${m.coins} +🔑`}</button>`;
     d.querySelector('button').addEventListener('click', () => {
       if (!m.done || m.claimed) return; m.claimed = true; S.coins += m.coins; S.keys = Math.min(30, S.keys + 1); save(); sfx.coin(); trackCoins(true, m.coins, 'mission', m.id); design('mission:claim:' + m.id); buildMissions(); refreshCoins();
@@ -1307,12 +1320,12 @@ function buildMissions() {
     box.appendChild(d);
   }
   const all = S.mis.list.every(m => m.claimed), b = $('misBonus');
-  b.disabled = !all || !!S.mis.bonus; b.textContent = S.mis.bonus ? '✓ DAILY CHEST OPENED' : all ? '🎁 OPEN DAILY CHEST' : '🎁 Finish all 3 for a chest';
+  b.disabled = !all || !!S.mis.bonus; b.textContent = T(S.mis.bonus ? '✓ DAILY CHEST OPENED' : all ? '🎁 OPEN DAILY CHEST' : '🎁 Finish all 3 for a chest');
   const now = new Date(), mid = new Date(now); mid.setHours(24, 0, 0, 0);
-  $('misReset').textContent = 'New missions in ' + Math.ceil((mid - now) / 3600000) + ' h';
+  $('misReset').textContent = T('New missions in {n} h', { n: Math.ceil((mid - now) / 3600000) });
 }
 function refreshHome() {
-  const r = regionOf(S.lv); $('regName').textContent = '⚔️ ' + r.name;
+  const r = regionOf(S.lv); $('regName').textContent = '⚔️ ' + T(r.base) + (r.num ? ' ' + r.num : '');
   $('regCastles').innerHTML = Array.from({ length: 5 }, (_, i) => { const n = r.first + i, boss = i === 4; return `<i class="${n < S.lv ? 'done' : n === S.lv ? 'cur' : ''}${boss ? ' boss' : ''}">${boss ? '👹' : n < S.lv ? '✓' : n}</i>`; }).join('');
   const mc = misClaimable(); $('misBadge').textContent = mc; $('misBadge').classList.toggle('on', mc > 0);
   $('champBadge').textContent = '!'; $('champBadge').classList.toggle('on', champReady());
@@ -1413,7 +1426,7 @@ function tick(dt, draw = true) {
     const army = sim.P.n, an = $('armyN');
     if (an.textContent !== String(army)) { if (army > peakArmy + 25) { $('army').classList.add('bump'); setTimeout(() => $('army').classList.remove('bump'), 120); } an.textContent = army; }
     if (army > peakArmy) peakArmy = army;
-    if (mode === 'play' && praiseLv < PRAISE.length && army >= PRAISE[praiseLv][0]) { FXD.praise(PRAISE[praiseLv][1], PRAISE[praiseLv][2]); sfx.praise(praiseLv); haptic(25, 0); praiseLv++; }
+    if (mode === 'play' && praiseLv < PRAISE.length && army >= PRAISE[praiseLv][0]) { FXD.praise(T(PRAISE[praiseLv][1]), PRAISE[praiseLv][2]); sfx.praise(praiseLv); haptic(25, 0); praiseLv++; }
     tips();
   } else {
     menuT += dt;
@@ -1454,7 +1467,11 @@ refreshCoins();
 applyTier();
 requestAnimationFrame(frame);
 if (!TEST) checkDaily();
-initAds(); initAnalytics(); fetchRemote();
+initAds();
+const IAP = { available: false, price: '', native: !!(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.NativePurchases) };
+function grantNoAds(how) { S.noAds = 1; save(); setNoAds(true); design('iap:noads:' + how); fbEvent('purchase_no_ads', { how }); sfx.praise(3); FXD.confetti(); if ($('shop').classList.contains('on')) buildShop(); }
+setNoAds(!!S.noAds);
+iapInit().then((r) => { Object.assign(IAP, r); if (r.owned && !S.noAds) grantNoAds('restore'); if (!r.owned && S.noAds && r.available) { /* trust local flag; Play refunds are rare */ } }); initAnalytics(); fetchRemote();
 fbEvent('app_open_game', { level: S.lv, tier });
 // Android back button (Capacitor app)
 try {

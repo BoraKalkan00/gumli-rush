@@ -2,6 +2,7 @@
 // To go live, replace the TEST ids below with your own AdMob ad unit ids (and the app id in the build workflow).
 import { CFG } from './config.js';
 import { adEvent } from './analytics.js';
+import { t } from './i18n.js';
 export const ADS_CONFIG = {
   rewarded: 'ca-app-pub-3940256099942544/5224354917',      // Google test rewarded unit
   interstitial: 'ca-app-pub-3940256099942544/1033173712',  // Google test interstitial unit
@@ -9,6 +10,8 @@ export const ADS_CONFIG = {
 };
 
 const plugin = () => (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob) || null;
+let noAds = false;
+export function setNoAds(v) { noAds = !!v; }
 let ready = false, lastAd = 0, lastReward = 0, levelsSince = 0, busy = false, losses = 0;
 
 export async function initAds() {
@@ -50,7 +53,7 @@ export function noteReward() { lastReward = Date.now() / 1000; }
 export function maybeInterstitial(level, lost = false) {
   levelsSince++; losses = lost ? losses + 1 : 0;
   const now = Date.now() / 1000;
-  if (level < CFG.inter_first_level || levelsSince < CFG.inter_level_gap || now - lastAd < CFG.inter_min_sec || now - lastReward < CFG.inter_skip_after_reward_sec || losses >= CFG.inter_skip_after_losses || busy) return Promise.resolve(false);
+  if (noAds || level < CFG.inter_first_level || levelsSince < CFG.inter_level_gap || now - lastAd < CFG.inter_min_sec || now - lastReward < CFG.inter_skip_after_reward_sec || losses >= CFG.inter_skip_after_losses || busy) return Promise.resolve(false);
   const A = plugin();
   busy = true; adEvent('show', false, 'level_end');
   const finish = () => { busy = false; lastAd = Date.now() / 1000; levelsSince = 0; if (A) preload(); return true; };
@@ -62,7 +65,7 @@ export function maybeInterstitial(level, lost = false) {
 function webAd(rewarded) {
   return new Promise((resolve) => {
     const o = document.getElementById('adsim'); if (!o) { resolve(true); return; }
-    let n = rewarded ? 3 : 2; o.querySelector('b').textContent = rewarded ? 'Rewarded ad (test)' : 'Ad (test)';
+    let n = rewarded ? 3 : 2; o.querySelector('b').textContent = t(rewarded ? 'Rewarded ad (test)' : 'Ad (test)');
     const s = o.querySelector('span'); s.textContent = n; o.style.display = 'flex';
     const iv = setInterval(() => { n--; s.textContent = n; if (n <= 0) { clearInterval(iv); o.style.display = 'none'; resolve(true); } }, 1000);
   });
