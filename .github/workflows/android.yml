@@ -17,7 +17,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -33,9 +33,9 @@ jobs:
           npm i @capacitor/core@9 @capacitor/cli@9 @capacitor/android@9 @capacitor/assets@4 @capacitor/app@9 @capacitor-community/admob@9
           npx cap add android
           npx capacitor-assets generate --android --iconBackgroundColor '#6d35d9' --splashBackgroundColor '#2b1747'
-          # Google Play requires targetSdk 36 for new apps and updates from 31 Aug 2026
-          sed -i -E 's/(compileSdkVersion *= *)[0-9]+/\136/; s/(targetSdkVersion *= *)[0-9]+/\136/' android/variables.gradle
+          # Google Play requires targetSdk >= 36 for new apps and updates from 31 Aug 2026 (Capacitor 9 ships 37)
           grep -E "compileSdkVersion|targetSdkVersion|minSdkVersion" android/variables.gradle
+          T=$(grep -oE "targetSdkVersion *= *[0-9]+" android/variables.gradle | grep -oE "[0-9]+$"); [ "$T" -ge 36 ] || { echo "targetSdk too low: $T"; exit 1; }
           # version code grows with every build so Play Console accepts each upload
           sed -i -E "s/versionCode [0-9]+/versionCode $((100 + ${{ github.run_number }}))/; s/versionName \"[^\"]+\"/versionName \"0.9.${{ github.run_number }}\"/" android/app/build.gradle
           grep -E "versionCode|versionName" android/app/build.gradle

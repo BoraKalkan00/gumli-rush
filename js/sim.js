@@ -98,8 +98,34 @@ export function genLevel(n) {
     }
   }
   L.runners = n >= 10 ? Math.min(0.12 + (n - 10) * 0.01, 0.3) : 0;
+  const H = HAND[n];
+  if (H) {
+    // hand-made level: fixed gates/blades, each one teaches one thing
+    L.gates = H.g.map((q, i) => ({ op: q[0], val: q[1], x0: q[2], z: q[3], w: q[4] || 5.2, amp: q[5] || 0, sp: q[6] || 0, ph: 0, x: q[2], id: i, held: 0, fi: 0, ft: 0.45, left: q[0] === '-' ? q[1] : 0, cnt: 0 }));
+    L.blades = (H.b || []).map(q => ({ x0: q[0], x: q[0], z: q[1], amp: q[2], sp: q[3], ph: 0, r: 1.15, a: 0 }));
+    if (H.brute !== undefined) L.bruteEvery = H.brute;
+    if (H.bombs !== undefined) L.bombs = H.bombs;
+    if (H.runners !== undefined) L.runners = H.runners;
+  }
   return L;
 }
+// [op, value, x, z, width, moveAmp, moveSpeed]; blades: [x, z, amp, speed]
+export const HAND = {
+  1: { g: [['x', 2, 0, 6, 7.5], ['x', 2, 0, -5, 7.5]], brute: 0 },
+  2: { g: [['+', 5, 0, 7, 7], ['x', 2, -2.5, -1, 6], ['x', 2, 0, -9, 7.5]], brute: 0 },
+  3: { g: [['x', 3, -3.6, 6, 4.8], ['x', 2, 3.6, 6, 4.8], ['x', 2, -2.5, -5, 6]], brute: 12 },
+  4: { g: [['x', 3, 0, 5, 4.8, 4.2, 0.9], ['+', 5, 3.6, -3, 4.8], ['x', 2, -3.6, -3, 4.8], ['x', 2, 0, -10, 7]], brute: 11 },
+  5: { g: [['x', 2, 0, 7, 7], ['x', 3, -2, -1, 5.5], ['x', 2, 0, -9, 7]] },
+  6: { g: [['x', 3, 3.6, 7, 4.8], ['-', 20, -3.6, 7, 4.8], ['x', 2, 2.5, -2, 6], ['+', 5, 0, -10, 7]], brute: 10 },
+  7: { g: [['x', 2, 0, 7, 7], ['M', 25, 0, -1, 6.6], ['x', 3, 0, -9, 6.6]], brute: 10 },
+  8: { g: [['R', 0, -3.6, 7, 4.8], ['x', 2, 3.6, 7, 4.8], ['x', 2, 0, -3, 7], ['+', 5, -2.5, -10, 6]], brute: 9 },
+  9: { g: [['x', 3, 0, 7, 6], ['x', 2, -3.6, -6, 4.8], ['/', 2, 3.6, -6, 4.8]], b: [[0, 1, 4.5, 0.9]], brute: 9 },
+  10: { g: [['x', 3, -3.6, 8, 4.8], ['/', 2, 3.6, 8, 4.8], ['M', 30, -1, 0, 6.6], ['x', 2, 0, -9, 7]], b: [[0, 4, 4.5, 0.8]] },
+  // capture-only levels for store/ad videos
+  901: { g: [['x', 2, 0, 8, 7.5], ['x', 3, 0, 3, 7.5], ['x', 2, 0, -2, 7.5], ['x', 3, 0, -7, 7.5], ['x', 4, 0, -11, 7.5]], brute: 0 },
+  902: { g: [['x', 3, 0, 8, 7.5], ['M', 40, 0, 1, 6.6], ['x', 3, 0, -6, 7], ['x', 2, 0, -11, 7]], brute: 6 },
+  903: { g: [['R', 0, 0, 7, 7], ['x', 3, 0, -2, 7], ['x', 2, 0, -9, 7]], brute: 0 },
+};
 
 function pool(max) {
   return { n: 0, x: new Float32Array(max), z: new Float32Array(max), hp: new Int16Array(max), t: new Uint8Array(max), m: new Uint32Array(max), ph: new Float32Array(max), st: new Float32Array(max) };

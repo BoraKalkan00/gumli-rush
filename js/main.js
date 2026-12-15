@@ -253,6 +253,15 @@ function jelly(mat, speed = 14, amt = 0.1) {
   transformed.xz *= 1.0 - jsq * 0.6;
   transformed.x += sin(jph * 0.5 + position.y * 3.0) * ${(amt * 0.3).toFixed(3)};
 #endif`);
+    // glossy jelly: soft rim light + a sharp specular highlight
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `{
+  vec3 vdir = normalize(vViewPosition);
+  float rim = pow(1.0 - clamp(dot(normal, vdir), 0.0, 1.0), 2.6);
+  vec3 ldir = normalize(vec3(-0.35, 0.85, 0.45));
+  float spec = pow(max(dot(reflect(-ldir, normal), vdir), 0.0), 28.0);
+  outgoingLight += diffuseColor.rgb * rim * 0.55 + vec3(spec * 0.55);
+}
+#include <opaque_fragment>`);
   };
   return mat;
 }
