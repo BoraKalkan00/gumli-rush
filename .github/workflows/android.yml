@@ -8,6 +8,11 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    env:
+      UPLOAD_KS: ${{ secrets.UPLOAD_KEYSTORE_B64 }}
+      UPLOAD_PASS: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+      # Google TEST AdMob app id unless the repo has an ADMOB_APP_ID secret
+      ADMOB_APP_ID: ${{ secrets.ADMOB_APP_ID || 'ca-app-pub-3940256099942544~3347511713' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,36 +26,56 @@ jobs:
         run: |
           mkdir -p www
           cp -r index.html privacy.html js lib audio icon.svg icon-192.png icon-512.png manifest.webmanifest www/
-      - name: Stable debug signing key (lets new APKs install over old ones)
+      - name: Stable debug signing key (lets new test APKs install over old ones)
         run: mkdir -p ~/.android && cp signing/debug.keystore ~/.android/debug.keystore
-      - name: Create Android project
+      - name: Create Android project (Capacitor 9, Android 16 / API 36)
         run: |
-          npm i @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/assets@3 @capacitor/app@7 @capacitor-community/admob@7
+          npm i @capacitor/core@9 @capacitor/cli@9 @capacitor/android@9 @capacitor/assets@4 @capacitor/app@9 @capacitor-community/admob@9
           npx cap add android
           npx capacitor-assets generate --android --iconBackgroundColor '#6d35d9' --splashBackgroundColor '#2b1747'
+          # Google Play requires targetSdk 36 for new apps and updates from 31 Aug 2026
+          sed -i -E 's/(compileSdkVersion *= *)[0-9]+/\136/; s/(targetSdkVersion *= *)[0-9]+/\136/' android/variables.gradle
+          grep -E "compileSdkVersion|targetSdkVersion|minSdkVersion" android/variables.gradle
+          # version code grows with every build so Play Console accepts each upload
+          sed -i -E "s/versionCode [0-9]+/versionCode $((100 + ${{ github.run_number }}))/; s/versionName \"[^\"]+\"/versionName \"0.9.${{ github.run_number }}\"/" android/app/build.gradle
+          grep -E "versionCode|versionName" android/app/build.gradle
           sed -i 's/<activity /<activity android:screenOrientation="portrait" /' android/app/src/main/AndroidManifest.xml
-          # AdMob app id (Google TEST id — replace with your own before release)
-          sed -i 's#</application>#<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="ca-app-pub-3940256099942544~3347511713"/></application>#' android/app/src/main/AndroidManifest.xml
+          sed -i "s#</application>#<meta-data android:name=\"com.google.android.gms.ads.APPLICATION_ID\" android:value=\"$ADMOB_APP_ID\"/></application>#" android/app/src/main/AndroidManifest.xml
           if [ -f firebase/google-services.json ]; then
-            npm i @capacitor-firebase/analytics@7 @capacitor-firebase/remote-config@7 firebase@11
+            npm i @capacitor-firebase/analytics@9 @capacitor-firebase/remote-config@9 firebase@13
             cp firebase/google-services.json android/app/google-services.json
           fi
           npx cap sync android
-      - name: Build APK
+      - name: Build test APK
         run: |
           cd android
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk ../GumliRush.apk
+      - name: Build signed release bundle (AAB) for Google Play
+        if: env.UPLOAD_KS != ''
+        run: |
+          echo "$UPLOAD_KS" | base64 -d > upload.jks
+          cd android && ./gradlew bundleRelease --no-daemon && cd ..
+          cp android/app/build/outputs/bundle/release/app-release.aab GumliRush.aab
+          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore upload.jks -storepass "$UPLOAD_PASS" -keypass "$UPLOAD_PASS" GumliRush.aab upload
+          jarsigner -verify GumliRush.aab | tail -1
+          rm upload.jks
       - uses: actions/upload-artifact@v4
         with:
-          name: GumliRush-apk
-          path: GumliRush.apk
-      - name: Publish APK as a release
+          name: GumliRush-builds
+          path: |
+            GumliRush.apk
+            GumliRush.aab
+          if-no-files-found: ignore
+      - name: Publish builds as a release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: Gumli Rush test build ${{ github.run_number }}
-          body: Test APK (debug build). Install on Android to try the game.
-          files: GumliRush.apk
+          name: Gumli Rush build ${{ github.run_number }}
+          body: Test APK (install on Android). GumliRush.aab (when present) is the signed bundle for Google Play.
+          files: |
+            GumliRush.apk
+            GumliRush.aab
+          fail_on_unmatched_files: false
           make_latest: true
