@@ -50,7 +50,7 @@ export function createCastleFX(scene, mat) {
   let castle = null;
   const dummy = new THREE.Object3D();
 
-  function build(z0, palette) {
+  function build(z0, palette, rise = false) {
     dispose();
     const P = palette || { wall: 0x7b5aa6, tower: 0x8e6bbd, top: 0x5b3d86, roof: 0xff6bb0, flag: 0xffd23d, eye: 0xffe14d, window: 0x241338 };
     const list = [];
@@ -103,7 +103,12 @@ export function createCastleFX(scene, mat) {
     const door = addPiece(new THREE.BoxGeometry(2.6, 1.9, 0.2), mat(0x3b2a20), 0, 0.95, z0 + 0.3);
     // order in which bricks fall off as the castle takes damage: upper and outer first
     const order = B0.filter(b => b.oy > B).map(b => ({ b, k: b.oy + Math.random() * 2.2 + Math.abs(b.ox) * 0.05 })).sort((a, b) => b.k - a.k).map(q => q.b);
-    castle = { mesh, blocks: B0, extras, order, knocked: 0, z0, cx: 0, cy: 3, cz: z0 - 3, collapsed: false, door, dirty: true, hit: 0 };
+    castle = { mesh, blocks: B0, extras, order, knocked: 0, z0, cx: 0, cy: 3, cz: z0 - 3, collapsed: false, door, dirty: true, hit: 0, rise: 0, riseOff: 0 };
+    if (rise) { // a new castle rises out of the ground (Weekly Cup)
+      castle.rise = 0.75; castle.riseOff = 11; mesh.position.y = -11;
+      for (const e of extras) e.o.position.y -= 11;
+      for (let i = 0; i < 18; i++) dust((Math.random() - 0.5) * 16, 0.3, z0 - Math.random() * 6 + 1, 5, 1);
+    }
     return castle;
   }
   function launch(b, power, delay = 0) {
@@ -157,6 +162,15 @@ export function createCastleFX(scene, mat) {
       a.count = n; a.instanceMatrix.needsUpdate = true; if (!n) coins = [];
     }
     if (!castle) return;
+    if (castle.rise > 0) {
+      castle.rise = Math.max(0, castle.rise - dt);
+      const k = 1 - castle.rise / 0.75, c1 = 1.70158, e = 1 + (c1 + 1) * Math.pow(k - 1, 3) + c1 * Math.pow(k - 1, 2); // ease out back
+      const off = 11 * (1 - e);
+      castle.mesh.position.y = -off;
+      for (const x of castle.extras) if (x.st === 0) x.o.position.y += castle.riseOff - off;
+      castle.riseOff = off;
+      if (Math.random() < 0.5) dust((Math.random() - 0.5) * 16, 0.3, castle.z0 + 0.5, 3, 1);
+    }
     let moving = false;
     for (const b of castle.blocks) {
       if (b.st !== 1) continue;

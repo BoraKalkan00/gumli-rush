@@ -38,7 +38,22 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2b1747;touch-action:n
 .menu{display:flex;flex-direction:column;gap:14px;width:min(320px,86vw);margin-top:auto}
 .menu .row{display:flex;gap:12px}.menu .row .btn{flex:1;font-size:17px}
 #play{font-size:28px;padding:18px}
-#levels,#shop,#champs,#missions{background:rgba(43,23,71,.96)}
+#levels,#shop,#champs,#missions,#event{background:rgba(43,23,71,.96)}
+.btn.ev{background:linear-gradient(#b46bff,#6a2fd6);display:flex;flex-direction:column;align-items:center;gap:2px;font-size:19px;padding:10px 16px;border:3px solid #ffd23d}.btn.ev small{font-size:12px;font-weight:800;opacity:.9}.btn.ev.locked{filter:grayscale(.85);opacity:.7;border-color:#999}
+.evwrap{width:100%;max-width:460px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding-bottom:30px;touch-action:pan-y}
+.evprev{display:none;align-items:center;gap:10px;background:linear-gradient(#ffd23d,#f08a1a);border-radius:16px;padding:10px 12px;font-weight:900;color:#3b1a00}.evprev>div{flex:1}.evprev small{font-weight:800}.evprev .btn{font-size:15px;padding:9px 14px}
+.evcard{display:flex;gap:12px;align-items:center;background:linear-gradient(135deg,#7b45e0,#43208f);border:3px solid #b79bff;border-radius:20px;padding:12px}.evk{font-size:44px;width:64px;height:64px;display:grid;place-items:center;background:rgba(255,255,255,.12);border-radius:16px;flex:none}.evtx b{font-size:22px;display:block}.evtx p{margin:3px 0;font-size:14px;opacity:.9}.evtx small{color:#ffd23d;font-weight:900}
+.evrule{margin:0;font-size:13px;opacity:.8;text-align:center}
+.evms{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.evm{background:rgba(255,255,255,.08);border-radius:14px;padding:8px 4px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:3px;border:2px solid transparent}.evm b{font-size:14px}.evm small{font-size:10.5px;line-height:1.25;opacity:.9}.evmi{font-size:24px}.evm.done{background:rgba(63,240,184,.22);border-color:#3ff0b8}.evm.next{border-color:#ffd23d;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{transform:scale(1.05)}}
+.evbest{text-align:center;font-size:14px}.evbest b{color:#ffd23d;font-size:17px}
+#evPlay[disabled]{filter:grayscale(1);opacity:.6}#evAd{font-size:16px;padding:11px}.evrefill{text-align:center;opacity:.75;min-height:4px}
+.evlbh{display:flex;justify-content:space-between;align-items:baseline;margin-top:6px}.evlbh b{font-size:20px}.evlbh span{font-weight:900;color:#ffd23d}
+.evlb{display:flex;flex-direction:column;gap:4px}.lbr{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.07);border-radius:12px;padding:7px 12px;font-weight:800}.lbr .lbn{width:28px;text-align:center}.lbr .lbname{flex:1}.lbr.top{background:rgba(255,210,61,.14)}.lbr.me{background:linear-gradient(90deg,#34e3b0,#1fb489);color:#06291f;box-shadow:0 3px 0 rgba(0,0,0,.25)}
+.evnote{font-size:12px;opacity:.6;text-align:center;margin:6px 0 0}
+#evHud{display:none;flex-direction:column;align-items:flex-end;background:rgba(0,0,0,.4);border-radius:16px;padding:4px 12px;font-weight:900;font-size:14px;line-height:1.1}#evHud b{font-size:22px;color:#ffd23d}#lvl.low{color:#ff5a76;animation:pulse .5s infinite}
+.erscore{font-size:52px;color:#ffd23d;margin:2px 0}.ercas{font-weight:900;font-size:17px}.erbest{color:#3ff0b8;font-size:22px;margin-top:6px;animation:pulse .8s infinite}.errank{margin:8px 0;font-size:16px}.errank b{color:#ffd23d;font-size:20px}
+.ermsg{margin-top:6px;font-size:18px;color:#ffd23d}.erchip{background:rgba(255,255,255,.12);border-radius:12px;padding:6px 10px;margin-top:6px;font-weight:900}.erchip.gold{background:linear-gradient(#b46bff,#6a2fd6)}
 .hdr{width:100%;display:flex;align-items:center;gap:12px;margin-bottom:12px}.hdr h2{flex:1;margin:0;font-size:28px}
 .grid{width:100%;max-width:460px;overflow-y:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:12px;padding:6px 4px 30px;touch-action:pan-y}
 .card{aspect-ratio:3/4;border-radius:16px;background:linear-gradient(#7d4fd6,#4b2a8f);border:3px solid #a98bff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;position:relative;box-shadow:0 5px 0 rgba(0,0,0,.3)}
@@ -146,6 +161,7 @@ body.capture #hud .top,body.capture #champ,body.capture #tip,body.capture #hint,
   <div class="menu">
     <div class="gift"><span>🎁</span><div class="gbar"><i id="homeSkin"></i></div><small id="homeSkinT">Next skin</small></div>
     <button class="btn g" id="play">PLAY · LEVEL 1</button>
+    <button class="btn ev" id="toEvent"><span data-i="🏆 WEEKLY CUP">🏆 WEEKLY CUP</span><small id="evHomeT"></small><i class="badge" id="evBadge"></i></button>
     <div class="row"><button class="btn o" id="toChamps"><span data-i="👑 CHAMPIONS">👑 CHAMPIONS</span><i class="badge" id="champBadge"></i></button><button class="btn o" id="toMissions"><span data-i="📜 MISSIONS">📜 MISSIONS</span><i class="badge" id="misBadge"></i></button></div>
     <div class="row three"><button class="btn p" id="toLevels" data-i="LEVELS">LEVELS</button><button class="btn p" id="toVillage" data-i="VILLAGE">VILLAGE</button><button class="btn p" id="toShop" data-i="SHOP">SHOP</button></div>
   </div>
@@ -177,6 +193,35 @@ body.capture #hud .top,body.capture #champ,body.capture #tip,body.capture #hint,
   <div class="cgrid" id="cgrid"></div>
 </div>
 
+<div id="event" class="scr">
+  <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t" data-i="Weekly Cup">Weekly Cup</h2><div class="pill">🎟️ <span id="evTk">3</span></div></div>
+  <div class="evwrap">
+    <div class="evprev" id="evPrev"><div id="evPrevT"></div><button class="btn g" id="evPrevB" data-i="CLAIM">CLAIM</button></div>
+    <div class="evcard"><div class="evk" id="evIcon">🟣</div><div class="evtx"><b class="t" id="evName">Giant Week</b><p id="evDesc"></p><small id="evEnds"></small></div></div>
+    <p class="evrule" data-i="60 seconds. Every castle you destroy comes back stronger. Your best run counts.">60 seconds. Every castle you destroy comes back stronger. Your best run counts.</p>
+    <div class="evms" id="evMs"></div>
+    <div class="evbest" id="evBest"></div>
+    <button class="btn g big" id="evPlay">PLAY</button>
+    <button class="btn ad" id="evAd"></button>
+    <small class="evrefill" id="evRefill"></small>
+    <div class="evlbh"><b class="t" data-i="League">League</b><span id="evRankNow"></span></div>
+    <div class="evlb" id="evLb"></div>
+    <p class="evnote" data-i="Rivals are computer-controlled teams. Online leaderboard is coming soon.">Rivals are computer-controlled teams. Online leaderboard is coming soon.</p>
+  </div>
+</div>
+
+<div id="evres" class="scr"><div class="panel rp">
+  <div class="rlv t" data-i="WEEKLY CUP">WEEKLY CUP</div>
+  <h1 class="t" id="erTitle">TIME!</h1>
+  <div class="erscore t" id="erScore">0</div>
+  <div class="ercas" id="erCastles"></div>
+  <div class="erbest t" id="erBest" data-i="NEW BEST!">NEW BEST!</div>
+  <div class="errank" id="erRank"></div>
+  <div id="erRew"></div>
+  <button class="btn g" id="erAgain">PLAY AGAIN</button>
+  <button class="btn d" id="erOk" data-i="OK">OK</button>
+</div></div>
+
 <div id="missions" class="scr">
   <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t" data-i="Daily Missions">Daily Missions</h2><div class="pill key">🔑 <span class="keys">0/3</span></div></div>
   <p class="msub" id="misReset">New missions in 0 h</p>
@@ -194,7 +239,7 @@ body.capture #hud .top,body.capture #champ,body.capture #tip,body.capture #hint,
 </div></div>
 
 <div id="hud" class="scr">
-  <div class="top"><button class="btn d ib" id="pauseBtn">❚❚</button><div class="t" id="lvl">LEVEL 1</div><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div>
+  <div class="top"><button class="btn d ib" id="pauseBtn">❚❚</button><div class="t" id="lvl">LEVEL 1</div><div class="pill" id="hudCoins"><div class="coin"></div><span class="coins">0</span></div><div id="evHud"><b class="t" id="evScore">0</b><span id="evCastles">🏰 0</span></div></div>
   <div class="army t" id="army"><span class="dot"></span><b id="armyN">0</b></div>
   <div class="pill shield" id="shieldPill">🛡️ <span id="shieldN">0</span></div>
   <div id="tip" class="t"></div>

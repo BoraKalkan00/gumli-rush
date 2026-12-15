@@ -1,3 +1,4 @@
+import { evHP } from './evtable.js';
 // Gumli Rush — pure game simulation (no rendering). Runs in browser and in Node for balance tests.
 import { TUNE } from './tune.js';
 export const HALF = 7, CANNON_Z = 16, LINE_Z = 13.8, BASE_Z = -22, MAXP = 1500, MAXE = 800;
@@ -17,10 +18,10 @@ export function rng(seed) {
 export function isBoss(n) { return n % 5 === 0; }
 export const FACES = [['x', 10], ['/', 2], ['x', 3], ['K', 0]];
 
-export function genLevel(n) {
+export function genLevel(n, o = {}) {
   n = Math.max(1, Math.floor(n));
-  const r = rng(n * 7919 + 13);
-  const boss = isBoss(n);
+  const r = rng(o.seed !== undefined ? o.seed : n * 7919 + 13);
+  const boss = o.seed !== undefined ? false : isBoss(n);
   const L = { n, boss };
   const hp = Math.round((1500 + Math.min(n, 20) * 500 + Math.max(0, n - 20) * 230) * (TUNE[n - 1] || TUNE[TUNE.length - 1] || 1) * (genLevel.scale || 1));
   L.baseHP = boss ? 0 : hp;
@@ -69,7 +70,7 @@ export function genLevel(n) {
     }
   }
   // Roulette gate: risk/reward on the first row
-  if (n >= 8 && (n === 8 || r() < 0.32)) {
+  if (o.roulette || (n >= 8 && (n === 8 || r() < 0.32))) {
     const rowZ = gates[0].z;
     for (let k = gates.length - 1; k >= 0; k--) if (Math.abs(gates[k].z - rowZ) < 0.01) gates.splice(k, 1);
     const left = r() < 0.5;
@@ -78,7 +79,7 @@ export function genLevel(n) {
   }
   L.bombs = n >= 11 ? Math.min(0.06 + (n - 11) * 0.004, 0.16) : 0;
   // Giant Gumli merge gate
-  if (n >= 7 && nRows >= 2 && (n === 7 || r() < 0.38)) {
+  if (o.giant || (n >= 7 && nRows >= 2 && (n === 7 || r() < 0.38))) {
     const row = Math.floor(nRows / 2), rowZ = zTop - (row * (zTop - zBot)) / (nRows - 1);
     for (let k = gates.length - 1; k >= 0; k--) if (Math.abs(gates[k].z - rowZ) < 0.01) gates.splice(k, 1);
     gates.push({ op: 'M', val: Math.min(120, 5 * Math.round((20 + n * 1.5) / 5)), w: 6.6, z: rowZ, x0: 0 });
@@ -98,7 +99,7 @@ export function genLevel(n) {
     }
   }
   L.runners = n >= 10 ? Math.min(0.12 + (n - 10) * 0.01, 0.3) : 0;
-  const H = HAND[n];
+  const H = o.seed !== undefined ? null : HAND[n];
   if (H) {
     // hand-made level: fixed gates/blades, each one teaches one thing
     L.gates = H.g.map((q, i) => ({ op: q[0], val: q[1], x0: q[2], z: q[3], w: q[4] || 5.2, amp: q[5] || 0, sp: q[6] || 0, ph: 0, x: q[2], id: i, held: 0, fi: 0, ft: 0.45, left: q[0] === '-' ? q[1] : 0, cnt: 0 }));
@@ -107,6 +108,19 @@ export function genLevel(n) {
     if (H.bombs !== undefined) L.bombs = H.bombs;
     if (H.runners !== undefined) L.runners = H.runners;
   }
+  return L;
+}
+// Weekly Cup level: 60 seconds, castles keep coming back stronger, score = total damage.
+// kind 0 giant (merge gate), 1 lucky (roulette), 2 boom (chain bombs), 3 gold (better multipliers)
+export const EVENT_DUR = 60, EV_GROW = 1.15;
+export function genEvent(week, lv, kind) {
+  const n = Math.max(6, Math.min(80, Math.floor(lv)));
+  const L = genLevel(n, { seed: week * 104729 + kind * 7 + n, giant: kind === 0, roulette: kind === 1 });
+  L.n = 5000 + (week % 1000); L.boss = false; L.bossHP = 0;
+  L.baseHP = Math.round(evHP(n) * (kind === 3 ? 2.2 : 1) * (genLevel.scale || 1)); // gold week gates hit much harder
+  L.event = { dur: EVENT_DUR, kind };
+  if (kind === 2) L.bombs = Math.max(L.bombs, 0.16);
+  if (kind === 3) for (const g of L.gates) { if (g.op === 'x') g.val = Math.min(5, g.val + 1); else if (g.op === '+') g.val += 5; else if (g.op === '-' || g.op === '/') { g.op = 'x'; g.val = 2; g.left = 0; } }
   return L;
 }
 // [op, value, x, z, width, moveAmp, moveSpeed]; blades: [x, z, amp, speed]
@@ -151,7 +165,9 @@ export function createSim(L, up = {}) {
     reserve: Math.max(0, (up.barracks | 0) * 12),
     cap: Math.max(200, Math.min(MAXP, up.cap || MAXP)),
     ctype: up.champType || 'crown',
+    castles: 0, scoreBase: 0,
   };
+  s.score = () => s.scoreBase + Math.max(0, s.baseMax - Math.max(0, s.baseHP));
   { const pw = (1 + 0.15 * Math.max(0, (up.champLv || 1) - 1)) * s.champMul;
     const T = { crown: [14, 14, 3.5], bomber: [10, 30, 3.8], tank: [42, 28, 2.6], frost: [14, 14, 3.5] }[s.ctype] || [14, 14, 3.5];
     s.champHP = Math.round(T[0] * pw); s.champDmg = Math.round(T[1] * pw); s.champSpd = T[2]; }
@@ -381,7 +397,11 @@ export function createSim(L, up = {}) {
       }
     }
 
-    if (s.state === 'play') {
+    if (s.state === 'play' && L.event) {
+      if (s.baseHP <= 0) { s.scoreBase += s.baseMax; s.castles++; s.baseMax = Math.round(s.baseMax * EV_GROW); s.baseHP = s.baseMax; ev({ k: 'castle', n: s.castles }); }
+      if (s.t >= L.event.dur) { s.state = 'done'; ev({ k: 'done' }); }
+    } else if (s.state === 'lose' && L.event) ev({ k: 'lose' });
+    else if (s.state === 'play') {
       if (boss ? boss.hp <= 0 : s.baseHP <= 0) {
         s.state = 'win';
         if (boss) boss.hp = 0; else s.baseHP = 0;

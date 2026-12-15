@@ -7,6 +7,7 @@ import { CHAMPS, champMaxLv, champUpShards, champUpCoins, regionOf, KEYS_PER_CHE
 import { initAds, showRewarded, maybeInterstitial, setNoAds } from './ads.js';
 import { iapInit, buyNoAds, restoreNoAds } from './iap.js';
 import { CFG, fetchRemote } from './config.js';
+import { EV_UNLOCK, TICKETS_PER_DAY, AD_TICKETS_PER_DAY, KINDS, MILESTONES, weekOf, dayKey, eventLevel, league, milestoneReward, rankReward } from './event.js';
 import { initAnalytics, progression, design, adEvent, coins as trackCoins, fbEvent, errorEvent } from './analytics.js';
 window.addEventListener('error', (e) => errorEvent((e.message || 'error') + ' @' + (e.filename || '').split('/').pop() + ':' + (e.lineno || 0)));
 window.addEventListener('unhandledrejection', (e) => errorEvent('promise: ' + (e.reason && (e.reason.message || e.reason))));
@@ -17,7 +18,7 @@ const TEST = /[?&]test/.test(location.search);
 
 // ---------- save ----------
 const KEY = 'gumli_rush_v1';
-const DEF = { lv: 1, stars: {}, coins: 0, up: { rate: 0, multi: 0, champ: 0, income: 0 }, b: { mine: 0, wall: 0, hall: 0, barracks: 0 }, mineT: 0, skin: 'mint', owned: ['mint'], daily: { n: 0, last: '' }, skinP: 0, freeT: 0, tier: '', att: {}, tutG: 0, noAds: 0, champSel: 'crown', champs: { crown: { lv: 1, sh: 0, own: 1 }, bomber: { lv: 1, sh: 0, own: 0 }, tank: { lv: 1, sh: 0, own: 0 }, frost: { lv: 1, sh: 0, own: 0 } }, keys: 0, mis: { day: '', list: [], bonus: 0 }, sound: 1, music: 1, tut: 0 };
+const DEF = { lv: 1, stars: {}, coins: 0, up: { rate: 0, multi: 0, champ: 0, income: 0 }, b: { mine: 0, wall: 0, hall: 0, barracks: 0 }, mineT: 0, skin: 'mint', owned: ['mint'], daily: { n: 0, last: '' }, skinP: 0, freeT: 0, tier: '', att: {}, tutG: 0, noAds: 0, champSel: 'crown', champs: { crown: { lv: 1, sh: 0, own: 1 }, bomber: { lv: 1, sh: 0, own: 0 }, tank: { lv: 1, sh: 0, own: 0 }, frost: { lv: 1, sh: 0, own: 0 } }, keys: 0, mis: { day: '', list: [], bonus: 0 }, sound: 1, music: 1, tut: 0, ev: { wk: -1, lv: 0, h: 0, end: 0, best: 0, bc: 0, ms: 0, day: '', used: 0, ads: 0, runs: 0, prev: null } };
 function load() {
   const d = JSON.parse(JSON.stringify(DEF));
   try {
@@ -41,6 +42,7 @@ function load() {
       if (s.mis && Array.isArray(s.mis.list)) d.mis = { day: String(s.mis.day || ''), list: s.mis.list, bonus: s.mis.bonus ? 1 : 0 };
       if (Array.isArray(s.owned)) d.owned = Array.from(new Set(['mint', ...s.owned.filter(x => typeof x === 'string')]));
       if (typeof s.skin === 'string' && d.owned.includes(s.skin)) d.skin = s.skin;
+      if (s.ev && typeof s.ev === 'object') { const e = s.ev, n = (v) => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0); d.ev = { wk: Number.isFinite(e.wk) ? Math.floor(e.wk) : -1, lv: n(e.lv), h: n(e.h), end: n(e.end), best: n(e.best), bc: n(e.bc), ms: Math.min(MILESTONES.length, n(e.ms)), day: String(e.day || ''), used: n(e.used), ads: Math.min(AD_TICKETS_PER_DAY, n(e.ads)), runs: n(e.runs), prev: e.prev && Number.isFinite(e.prev.rank) ? { wk: e.prev.wk | 0, rank: Math.max(1, e.prev.rank | 0), claimed: e.prev.claimed ? 1 : 0 } : null }; }
       if (s.daily && typeof s.daily === 'object') d.daily = { n: Math.max(0, s.daily.n | 0), last: String(s.daily.last || '') };
     }
   } catch (e) { /* corrupted save: start fresh */ }
@@ -601,16 +603,17 @@ function toScreen(x, y, z) { v3.set(x, y, z).project(camera); return [(v3.x + 1)
 function haptic(ms, gap = 90) { const n = performance.now(); if (n - vibT < gap) return; vibT = n; vib(ms); }
 
 function startLevel(n) { sfx.whoosh(); FXD.transition(() => startLevelNow(n)); }
-function startLevelNow(n) {
+let evRun = false;
+function startLevelNow(n, Lpre) {
   clearLevel();
-  curLv = n;
+  curLv = n; evRun = !!Lpre;
   genLevel.scale = CFG.difficulty_mult * TIERS[tier].hp;
-  const L = genLevel(n);
+  const L = Lpre || genLevel(n);
   sim = createSim(L, Object.assign({}, S.up, S.b, { cap: Math.min(CFG.max_units, TIERS[tier].cap), champType: S.champSel, champLv: S.champs[S.champSel].lv }));
   styleChampion(S.champSel); lvlStats = { champs: 0, giants: 0, x10: 0 };
-  S.att[n] = (S.att[n] | 0) + 1; save();
+  if (!evRun) { S.att[n] = (S.att[n] | 0) + 1; save(); }
   gateStats = {}; fpsAcc = 0; fpsN = 0;
-  progression('start', n, undefined, { attempt: S.att[n], tier });
+  if (!evRun) progression('start', n, undefined, { attempt: S.att[n], tier });
   applyTheme(L.theme);
   levelGroup = new THREE.Group(); scene.add(levelGroup);
   gateObjs = sim.gates.map(buildGate);
@@ -618,8 +621,10 @@ function startLevelNow(n) {
   combo = 0; timeScale = 1; slowT = 0; winCam = 0; praiseLv = 0; peakArmy = 0; dmgAcc = 0;
   if (L.boss) bossObj = buildBoss(); else baseObj = buildBase();
   cannon.position.x = 0; cannon.visible = true; resultShown = false; FX.n = 0;
-  $('lvl').textContent = L.boss ? T('BOSS · {n}', { n }) : T('LEVEL {n}', { n });
+  $('lvl').textContent = evRun ? T('WEEKLY CUP') : L.boss ? T('BOSS · {n}', { n }) : T('LEVEL {n}', { n });
+  $('evHud').style.display = evRun ? 'flex' : 'none'; $('hudCoins').style.display = evRun ? 'none' : ''; $('lvl').classList.remove('low'); evHudS = -1; evHudT = -1; $('restart').style.display = evRun ? 'none' : '';
   show('hud'); mode = 'play';
+  if (evRun) setTimeout(() => banner(T('DESTROY AS MANY CASTLES AS YOU CAN!')), 200);
   $('hint').style.display = (!S.tut && n === 1) ? 'block' : 'none';
   if (L.boss) setTimeout(() => banner(T('BOSS FIGHT!')), 200);
   tipIdx = 0; $('tip').classList.remove('on');
@@ -649,7 +654,7 @@ function fmt(v) { return v >= 10000 ? (v / 1000).toFixed(1) + 'k' : String(v); }
 
 // ---------- result ----------
 let pend = null;
-function nextSkin() { return SKINS.find(k => !S.owned.includes(k.id)) || null; }
+function nextSkin() { return SKINS.find(k => !k.ev && !S.owned.includes(k.id)) || null; }
 function skinCss(k) { const c = '#' + k.c.toString(16).padStart(6, '0'); return `radial-gradient(circle at 35% 30%,#fff9,${c} 55%)`; }
 function finish(win) {
   if (resultShown) return; resultShown = true; mode = 'result';
@@ -820,6 +825,15 @@ function handleEvents() {
         for (let j = 0; j < sim.E.n; j++) burst(sim.E.x[j], 0.6, sim.E.z[j], 4, 1, 5);
         sim.E.n = 0; break;
       }
+      case 'castle': {
+        burst(0, 4, BASE_Z, 90, 1, 12); burst(0, 5, BASE_Z, 40, 2, 10); CF.collapse(); ring(0, BASE_Z, 14, 0xffffff); sfx.boom(); shake = Math.max(shake, 0.6); haptic(60, 0);
+        FXD.praise(T('CASTLE {n}!', { n: e.n }), e.n >= 7 ? '#ffd23d' : e.n >= 5 ? '#ff6bb0' : '#3ff0b8'); sfx.praise(Math.min(5, e.n)); hitStop = 0.06;
+        if (hpLabel) hpLabel.sp.visible = false;
+        const ms = MILESTONES.findIndex(m => m.c === e.n); if (ms >= 0 && ms >= S.ev.ms) setTimeout(() => banner(T('🏆 MILESTONE {n}!', { n: ms + 1 })), 500);
+        const lvAt = sim; setTimeout(() => { if (sim === lvAt && sim.state === 'play' && baseObj) { CF.build(BASE_Z, null, true); if (hpLabel) hpLabel.sp.visible = true; } }, 1300);
+        break;
+      }
+      case 'done': banner(T('TIME!')); break;
       case 'breach': shake = 0.7; burst(e.x, 1, LINE_Z, 40, 1, 7); sfx.boom(); break;
     }
   }
@@ -973,7 +987,13 @@ for (const b of document.querySelectorAll('.back')) b.addEventListener('click', 
 on('pauseBtn', pause);
 on('resume', () => { show('hud'); mode = 'play'; });
 on('restart', () => startLevel(curLv));
-on('quit', goHome);
+on('quit', () => (evRun ? goEvent() : goHome()));
+on('toEvent', () => { if (S.lv < EV_UNLOCK) { FXD.praise(T('Opens at level {n}', { n: EV_UNLOCK }), '#ffd23d'); return; } buildEvent(); show('event'); design('event:open'); });
+on('evPlay', startEvent);
+on('evAd', () => { if (S.ev.ads >= AD_TICKETS_PER_DAY) return; showRewarded('event_ticket').then((ok) => { if (!ok) return; evEnsure(); S.ev.ads = Math.min(AD_TICKETS_PER_DAY, S.ev.ads + 1); save(); sfx.coin(); buildEvent(); }); });
+on('evPrevB', () => { const pv = S.ev.prev; if (!pv || pv.claimed) return; const r = rankReward(pv.rank, S.lv); pv.claimed = 1; S.coins += r.coins; S.keys = Math.min(30, S.keys + r.keys); save(); trackCoins(true, r.coins, 'event', 'rank'); design('event:rank_reward', pv.rank); sfx.coin(); FXD.confetti(); buildEvent(); refreshCoins(); });
+on('erAgain', () => evAfterResult(startEvent));
+on('erOk', () => evAfterResult(goEvent));
 on('rNext', () => { if (pend && pend.win) claim(1, () => afterWin(false)); else maybeInterstitial(curLv, true).then(() => startLevel(curLv)); });
 on('rX3', () => { if (!pend || pend.claimed) return; design('reward:x3:accept'); showRewarded('x3').then((ok) => { if (ok) claim(CFG.reward_mult, () => afterWin(true)); }); });
 on('rRetry', () => claim(1, () => startLevel(curLv)));
@@ -1065,9 +1085,10 @@ function buildSkins() {
     const own = S.owned.includes(k.id), sel = S.skin === k.id, col = '#' + k.c.toString(16).padStart(6, '0');
     const d = document.createElement('div'); d.className = 'up' + (sel ? ' sel' : '');
     d.innerHTML = `<div class="sw" style="background:radial-gradient(circle at 35% 30%,#fff8,${col} 55%)"></div><div class="tx"><b>${T(k.name)}</b><small>${T(own ? (sel ? 'Equipped' : 'Owned') : 'Gumli color')}</small></div>
-      <button class="btn ${sel ? 'd' : own ? 'g' : 'o'}" ${sel || (!own && S.coins < k.cost) ? 'disabled' : ''}>${sel ? T('IN USE') : own ? T('USE') : `<span class="coin"></span>${fmt(k.cost)}`}</button>`;
+      <button class="btn ${sel ? 'd' : own ? 'g' : 'o'}" ${sel || (!own && (k.ev || S.coins < k.cost)) ? 'disabled' : ''}>${sel ? T('IN USE') : own ? T('USE') : k.ev ? '🏆' : `<span class="coin"></span>${fmt(k.cost)}`}</button>`;
+    if (k.ev && !own) d.querySelector('small').textContent = T('Weekly Cup crown prize');
     d.querySelector('button').addEventListener('click', () => {
-      if (!S.owned.includes(k.id)) { if (S.coins < k.cost) return; S.coins -= k.cost; S.owned.push(k.id); sfx.coin(); trackCoins(false, k.cost, 'skin', k.id); design('skin:buy:' + k.id); }
+      if (!S.owned.includes(k.id)) { if (k.ev) return; if (S.coins < k.cost) return; S.coins -= k.cost; S.owned.push(k.id); sfx.coin(); trackCoins(false, k.cost, 'skin', k.id); design('skin:buy:' + k.id); }
       S.skin = k.id; save(); applySkin(); buildShop(); refreshCoins();
     });
     box.appendChild(d);
@@ -1113,6 +1134,7 @@ const SKINS = [
   { id: 'lava', name: 'Lava', c: 0xff6a2b, cost: 2800 },
   { id: 'snow', name: 'Snowball', c: 0xf2f6ff, cost: 4000 },
   { id: 'gold', name: 'Golden', c: 0xffc21f, cost: 6000 },
+  { id: 'trophy', name: 'Trophy', c: 0xb46bff, cost: 0, ev: 1 }, // Weekly Cup crown prize only
 ];
 function applySkin() {
   const sk = SKINS.find(k => k.id === S.skin) || SKINS[0];
@@ -1283,7 +1305,7 @@ let chestState = null;
 function openChest(kind, then) {
   const r = chestRewards(S.lv), tgt = shardTarget();
   chestState = { kind, then, r, tgt, opened: false, extra: false };
-  $('chTitle').textContent = T(kind === 'daily' ? 'DAILY CHEST!' : kind === 'ad' ? 'BONUS CHEST!' : 'CHEST!');
+  $('chTitle').textContent = T(kind === 'daily' ? 'DAILY CHEST!' : kind === 'ad' ? 'BONUS CHEST!' : kind === 'event' ? 'CUP CHEST!' : 'CHEST!');
   $('chBox').className = 'chestbox shake'; $('chHint').style.display = 'block'; $('chRew').innerHTML = '';
   $('chMore').style.display = 'none'; $('chDone').style.display = 'none';
   show('chest'); play('whoosh', 0.6); design('chest:' + kind);
@@ -1324,11 +1346,131 @@ function buildMissions() {
   const now = new Date(), mid = new Date(now); mid.setHours(24, 0, 0, 0);
   $('misReset').textContent = T('New missions in {n} h', { n: Math.ceil((mid - now) / 3600000) });
 }
+// ---------- Weekly Cup ----------
+let evHudS = -1, evHudT = -1, evRes = null;
+function evEnsure() {
+  const w = weekOf(new Date()), E = S.ev, today = dayKey();
+  if (E.wk !== w.wk) {
+    let prev = E.prev && !E.prev.claimed ? E.prev : null;
+    if (E.wk >= 0 && E.runs > 0 && E.h > 0 && E.end > 0) {
+      const me = league(E.wk, E.end - 1000, E.h, E.best).find(x => x.me); prev = { wk: E.wk, rank: me.rank, claimed: 0 };
+    }
+    S.ev = { wk: w.wk, lv: Math.max(EV_UNLOCK, S.lv), h: 0, end: w.end, best: 0, bc: 0, ms: 0, day: E.day, used: E.used, ads: E.ads, runs: 0, prev };
+  }
+  if (S.ev.day !== today) { S.ev.day = today; S.ev.used = 0; S.ev.ads = 0; }
+  if (!S.ev.h) S.ev.h = evLevel().baseHP;
+  save();
+  return w;
+}
+function evLevel() { genLevel.scale = CFG.difficulty_mult * TIERS[tier].hp; const w = weekOf(new Date()); return eventLevel(w.wk, S.ev.lv || S.lv, w.kind); }
+function evTickets() { return Math.max(0, TICKETS_PER_DAY + S.ev.ads - S.ev.used); }
+function fmtBig(v) { return v >= 1e6 ? (v / 1e6).toFixed(2) + 'M' : v >= 1e4 ? (v / 1000).toFixed(1) + 'k' : String(v); }
+function fmtLeft(ms) { const m = Math.max(0, Math.floor(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60); return d > 0 ? T('{d}d {h}h', { d, h }) : T('{h}h {m}m', { h, m: m % 60 }); }
+function rewardText(r) {
+  const out = [];
+  if (r.coins) out.push(`<span class="coin" style="display:inline-block;width:18px;height:18px;vertical-align:-3px"></span> ${fmt(r.coins)}`);
+  if (r.keys) out.push('🔑 ×' + r.keys);
+  if (r.chest) out.push('🎁 ' + T('Chest'));
+  if (r.crown) out.push('🏆 ' + T('Trophy Gumli'));
+  return out.join(' &nbsp; ');
+}
+function buildEvent() {
+  const w = evEnsure(), E = S.ev, K = KINDS[w.kind];
+  $('evIcon').textContent = K.icon; $('evName').textContent = T(K.name); $('evDesc').textContent = T(K.desc);
+  $('evEnds').textContent = T('Ends in {t}', { t: fmtLeft(w.end - Date.now()) });
+  $('evTk').textContent = evTickets();
+  // milestones
+  const ms = $('evMs'); ms.innerHTML = '';
+  MILESTONES.forEach((m, i) => {
+    const r = milestoneReward(m, E.lv), done = i < E.ms, d = document.createElement('div');
+    d.className = 'evm' + (done ? ' done' : i === E.ms ? ' next' : '');
+    d.innerHTML = `<div class="evmi">${done ? '✓' : m.k === 'coins' ? '💰' : m.k === 'keys' ? '🔑' : m.k === 'chest' ? '🎁' : '🏆'}</div><b>🏰 ${m.c}</b><small>${rewardText(r)}</small>`;
+    ms.appendChild(d);
+  });
+  const nx = MILESTONES[E.ms];
+  $('evBest').innerHTML = (E.runs ? T('Best: {s} · {c} castles', { s: '<b>' + fmtBig(E.best) + '</b>', c: E.bc }) + ' · ' : '') + (nx ? T(nx.c === 1 ? 'Next prize at 1 castle' : 'Next prize at {n} castles', { n: nx.c }) : T('All prizes won!'));
+  const tk = evTickets();
+  $('evPlay').innerHTML = tk > 0 ? T('PLAY') + ' · 🎟️ ' + tk : T('No tickets left today');
+  $('evPlay').disabled = tk <= 0;
+  const canAd = E.ads < AD_TICKETS_PER_DAY; $('evAd').style.display = canAd ? '' : 'none';
+  if (canAd) { $('evAd').innerHTML = T('🎬 Watch a video: +1 ticket ({n} left)', { n: AD_TICKETS_PER_DAY - E.ads }); }
+  $('evRefill').textContent = tk > 0 ? '' : T('New tickets in {t}', { t: fmtLeft(new Date(new Date().setHours(24, 0, 0, 0)) - Date.now()) });
+  // last week's prize
+  const pv = E.prev, pb = $('evPrev');
+  if (pv && !pv.claimed) { const r = rankReward(pv.rank, S.lv); pb.style.display = 'flex'; $('evPrevT').innerHTML = T('Last week you finished #{n}!', { n: pv.rank }) + '<br><small>' + rewardText(r) + '</small>'; } else pb.style.display = 'none';
+  // league
+  const lb = $('evLb'); lb.innerHTML = '';
+  const rows = league(E.wk, Date.now(), E.h, E.best), me = rows.find(x => x.me);
+  for (const x of rows) {
+    const d = document.createElement('div'); d.className = 'lbr' + (x.me ? ' me' : '') + (x.rank <= 3 ? ' top' : '');
+    d.innerHTML = `<span class="lbn">${x.rank <= 3 ? ['🥇', '🥈', '🥉'][x.rank - 1] : x.rank}</span><span class="lbname">${x.me ? T('YOU') : x.name}</span><b>${x.me && !E.best ? '—' : fmtBig(x.score)}</b>`;
+    lb.appendChild(d);
+  }
+  $('evRankNow').textContent = E.best ? T('Your rank: #{n}', { n: me.rank }) : T('Play to join the league');
+}
+function goEvent() { sfx.whoosh(); FXD.transition(() => { mode = 'menu'; clearLevel(); sim = null; evRun = false; applyTheme(Math.floor((S.lv - 1) / 5) % 4); buildEvent(); show('event'); }); }
+function startEvent() {
+  evEnsure(); if (evTickets() <= 0) return;
+  S.ev.used++; save();
+  const w = weekOf(new Date()), L = evLevel(); S.ev.h = L.baseHP; save();
+  design('event:start:' + KINDS[w.kind].id); fbEvent('event_start');
+  sfx.whoosh(); FXD.transition(() => startLevelNow(S.lv, L));
+}
+function evHud() {
+  const sc = sim.score(), tl = Math.max(0, Math.ceil(sim.L.event.dur - sim.t));
+  if (sc !== evHudS) { evHudS = sc; $('evScore').textContent = fmtBig(sc); }
+  if (tl !== evHudT) { evHudT = tl; $('lvl').textContent = '⏱ ' + Math.floor(tl / 60) + ':' + String(tl % 60).padStart(2, '0'); $('lvl').classList.toggle('low', tl <= 10); if (tl <= 5 && tl > 0 && mode === 'play') play('click', 0.5, 1.8); }
+  $('evCastles').textContent = '🏰 ×' + sim.castles;
+}
+function finishEvent() {
+  if (resultShown) return; resultShown = true; mode = 'result';
+  input.down = false; sim.firing = false;
+  const E = S.ev, sc = sim.score(), c = sim.castles, w = weekOf(new Date());
+  const before = E.best ? league(E.wk, Date.now(), E.h, E.best).find(x => x.me).rank : 0;
+  const best = sc > E.best; if (best) E.best = sc; E.bc = Math.max(E.bc, c); E.runs++;
+  const rew = []; let chest = false, crownSkin = false;
+  while (E.ms < MILESTONES.length && MILESTONES[E.ms].c <= c) {
+    const r = milestoneReward(MILESTONES[E.ms], E.lv); E.ms++; rew.push(r);
+    if (r.coins) { S.coins += r.coins; trackCoins(true, r.coins, 'event', 'milestone' + E.ms); }
+    if (r.keys) S.keys = Math.min(30, S.keys + r.keys);
+    if (r.chest) chest = true;
+    if (r.crown && !S.owned.includes('trophy')) { S.owned.push('trophy'); crownSkin = true; design('skin:unlock:trophy'); }
+    design('event:milestone:' + E.ms);
+  }
+  const after = league(E.wk, Date.now(), E.h, E.best).find(x => x.me).rank;
+  save();
+  design('event:end:' + KINDS[w.kind].id, sc); design('event:castles', c);
+  evRes = { sc, c, best, before, after, rew, chest, crownSkin };
+  if (sim.state === 'lose') { sfx.lose(); vib([80, 60, 80]); } else { sfx.win(); vib(80); }
+  setTimeout(showEventResult, sim.state === 'lose' ? 1000 : 1400);
+}
+function showEventResult() {
+  const r = evRes; if (!r) return;
+  $('erTitle').textContent = T(sim && sim.state === 'lose' ? 'THEY BROKE THROUGH!' : 'TIME!');
+  countUp($('erScore'), 0, r.sc, 900);
+  $('erCastles').textContent = T('🏰 {n} castles destroyed', { n: r.c });
+  $('erBest').style.display = r.best ? 'block' : 'none';
+  $('erRank').innerHTML = r.before && r.after < r.before ? T('League rank #{a} → #{b}', { a: r.before, b: '<b>' + r.after + '</b>' }) : T('League rank #{n}', { n: '<b>' + r.after + '</b>' });
+  $('erRew').innerHTML = r.rew.length ? '<div class="ermsg t">' + T('PRIZES WON!') + '</div>' + r.rew.map(x => '<div class="erchip">' + rewardText(x) + '</div>').join('') + (r.crownSkin ? '<div class="erchip gold">' + T('New skin: Trophy Gumli!') + '</div>' : '') : '';
+  const tk = evTickets();
+  $('erAgain').style.display = tk > 0 ? '' : 'none'; $('erAgain').innerHTML = T('PLAY AGAIN') + ' · 🎟️ ' + tk;
+  show('evres'); if (r.best || r.rew.length) FXD.confetti();
+  refreshCoins();
+}
+function evAfterResult(next) {
+  const r = evRes; evRes = null;
+  if (r && r.chest) { openChest('event', next); return; }
+  next();
+}
 function refreshHome() {
   const r = regionOf(S.lv); $('regName').textContent = '⚔️ ' + T(r.base) + (r.num ? ' ' + r.num : '');
   $('regCastles').innerHTML = Array.from({ length: 5 }, (_, i) => { const n = r.first + i, boss = i === 4; return `<i class="${n < S.lv ? 'done' : n === S.lv ? 'cur' : ''}${boss ? ' boss' : ''}">${boss ? '👹' : n < S.lv ? '✓' : n}</i>`; }).join('');
   const mc = misClaimable(); $('misBadge').textContent = mc; $('misBadge').classList.toggle('on', mc > 0);
   $('champBadge').textContent = '!'; $('champBadge').classList.toggle('on', champReady());
+  const eb = $('toEvent'), open = S.lv >= EV_UNLOCK;
+  eb.classList.toggle('locked', !open);
+  if (!open) { $('evHomeT').textContent = T('Opens at level {n}', { n: EV_UNLOCK }); $('evBadge').classList.remove('on'); }
+  else { const w = evEnsure(), tk = evTickets(), pv = S.ev.prev && !S.ev.prev.claimed; $('evHomeT').textContent = KINDS[w.kind].icon + ' ' + T(KINDS[w.kind].name) + ' · ' + fmtLeft(w.end - Date.now()); $('evBadge').textContent = pv ? '!' : tk; $('evBadge').classList.toggle('on', pv || tk > 0); }
 }
 
 // ---------- main loop ----------
@@ -1372,7 +1514,8 @@ function tick(dt, draw = true) {
       while (acc >= STEP && k < 6) { sim.step(STEP); acc -= STEP; k++; }
       if (k === 6) acc = 0;
       handleEvents();
-      if (sim.state !== 'play') finish(sim.state === 'win');
+      if (sim.state !== 'play') { if (sim.L.event) finishEvent(); else finish(sim.state === 'win'); }
+      if (evRun && sim) evHud();
     }
     handleEvents();
     comboT -= dt; if (comboT <= 0) combo = 0;
@@ -1490,7 +1633,7 @@ if ('serviceWorker' in navigator && location.protocol === 'https:' && /github\.i
 // test hooks (only with ?test in the URL)
 if (TEST) {
   window.GR = {
-    start: (n) => startLevelNow(n), finish: () => { if (sim) { sim.baseHP = 0; if (sim.boss) sim.boss.hp = 0; } }, refresh: () => refreshCoins(), get sim() { return sim; }, get mode() { return mode; }, S,
+    start: (n) => startLevelNow(n), event: () => { S.lv = Math.max(S.lv, EV_UNLOCK); evEnsure(); const L = evLevel(); S.ev.h = L.baseHP; startLevelNow(S.lv, L); }, evEnd: () => { if (sim) sim.t = 999; }, buildEvent: () => { buildEvent(); show('event'); }, finish: () => { if (sim) { sim.baseHP = 0; if (sim.boss) sim.boss.hp = 0; } }, refresh: () => refreshCoins(), get sim() { return sim; }, get mode() { return mode; }, S,
     tick: (dt, d) => tick(dt, d !== false),
     renderInfo: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles }),
     setTier: (t) => { tier = t; applyTier(); },

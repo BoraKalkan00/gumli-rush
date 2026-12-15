@@ -51,6 +51,24 @@ const TR = {
   '{n} free Gumlis rush out at the start': 'Başlangıçta {n} bedava Gumli koşar', 'Blocks the first {n} Grumplings that reach your line': 'Çizgine ulaşan ilk {n} Grumpling\'i durdurur',
   'Not built yet. ': 'Henüz inşa edilmedi. ', 'Next: ': 'Sonraki: ', 'MAX LEVEL': 'MAKS SEVİYE', 'BUILD': 'İNŞA ET', 'UPGRADE': 'GELİŞTİR', 'Lv {n}': 'Sv {n}',
   // ads (web stand-in)
+  // weekly cup
+  '🏆 WEEKLY CUP': '🏆 HAFTALIK KUPA', 'WEEKLY CUP': 'HAFTALIK KUPA', 'Weekly Cup': 'Haftalık Kupa', 'League': 'Lig',
+  '60 seconds. Every castle you destroy comes back stronger. Your best run counts.': '60 saniye. Yıktığın her kale daha güçlü geri gelir. En iyi denemen sayılır.',
+  'Rivals are computer-controlled teams. Online leaderboard is coming soon.': 'Rakipler bilgisayar kontrollü takımlardır. Çevrimiçi sıralama yakında geliyor.',
+  'Giant Week': 'Dev Haftası', 'Lucky Week': 'Şans Haftası', 'Boom Week': 'Bomba Haftası', 'Gold Week': 'Altın Haftası',
+  'Every run has a Merge gate. Build Giant Gumlis!': 'Her denemede Birleştirme kapısı var. Dev Gumliler yap!',
+  'Every run has a Roulette gate. Go for ×10!': 'Her denemede Rulet kapısı var. ×10\'u yakala!',
+  'Bomb Grumplings everywhere. Chain the explosions!': 'Her yer bombalı Grumpling dolu. Patlamaları zincirle!',
+  'Better gates, tougher castles. Smash them all!': 'Daha iyi kapılar, daha sağlam kaleler. Hepsini yık!',
+  'DESTROY AS MANY CASTLES AS YOU CAN!': 'OLABİLDİĞİNCE ÇOK KALE YIK!', 'CASTLE {n}!': 'KALE {n}!', '🏆 MILESTONE {n}!': '🏆 ÖDÜL {n}!', 'TIME!': 'SÜRE BİTTİ!',
+  '{d}d {h}h': '{d}g {h}sa', '{h}h {m}m': '{h}sa {m}dk', 'Chest': 'Sandık', 'Trophy Gumli': 'Kupa Gumli', 'Trophy': 'Kupa',
+  'Ends in {t}': 'Bitişe {t}', 'Best: {s} · {c} castles': 'En iyi: {s} · {c} kale', 'Next prize at {n} castles': 'Sonraki ödül {n} kalede', 'Next prize at 1 castle': 'Sonraki ödül 1 kalede', 'All prizes won!': 'Tüm ödüller kazanıldı!',
+  'PLAY': 'OYNA', 'No tickets left today': 'Bugünlük bilet bitti', '🎬 Watch a video: +1 ticket ({n} left)': '🎬 Video izle: +1 bilet ({n} hak)',
+  'New tickets in {t}': 'Yeni biletlere {t}', 'Last week you finished #{n}!': 'Geçen hafta {n}. oldun!', 'YOU': 'SEN',
+  'Your rank: #{n}': 'Sıran: {n}.', 'Play to join the league': 'Lige katılmak için oyna', 'THEY BROKE THROUGH!': 'HATTI GEÇTİLER!',
+  '🏰 {n} castles destroyed': '🏰 {n} kale yıkıldı', 'League rank #{a} → #{b}': 'Lig sırası {a}. → {b}.', 'League rank #{n}': 'Lig sırası: {n}.',
+  'PRIZES WON!': 'ÖDÜLLER KAZANILDI!', 'New skin: Trophy Gumli!': 'Yeni görünüm: Kupa Gumli!', 'PLAY AGAIN': 'TEKRAR OYNA', 'NEW BEST!': 'YENİ REKOR!', 'OK': 'TAMAM',
+  'Opens at level {n}': '{n}. bölümde açılır', 'CUP CHEST!': 'KUPA SANDIĞI!', 'Weekly Cup crown prize': 'Haftalık Kupa taç ödülü',
   'Ad (test)': 'Reklam (test)', 'Rewarded ad (test)': 'Ödüllü reklam (test)', 'Real ads appear here in the Android app.': 'Gerçek reklamlar Android uygulamasında burada çıkar.',
 };
 let lang = 'en';
