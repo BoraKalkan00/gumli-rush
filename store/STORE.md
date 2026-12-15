@@ -4,25 +4,26 @@
 **Short description (80):** Launch jelly Gumlis, multiply them through gates and crush the Grumpling army!
 
 **Full description:**
-Hold, aim and BLAST! Launch a stream of bouncy Gumlis from your cannon, send them through ×2, ×3 and ×4 gates and watch one Gumli become hundreds.
+Hold, aim and BLAST! Launch a stream of bouncy Gumlis, send them through ×2, ×3 and ×10 gates and watch one Gumli become a thousand.
 
-The grumpy purple Grumplings are marching toward your line. Sweep your cannon to stop every wave, then smash their castle before they break through!
+The grumpy Grumplings are marching on your line. Sweep your cannon, stop every wave, then smash their castle brick by brick!
 
-• Easy one-finger controls: hold to launch, drag to aim
-• Multiply your army through gates, some of them move!
-• Charge up the Champion for a giant crowned Gumli
-• Boss fights every 5 levels against a huge rock giant
-• 100+ levels in four worlds: meadow, desert, snow and night
-• Build your Village: Gold Mine, Champion Hall, Barracks and Shield Wall
-• Upgrade fire rate, double shot and more
-• Unlock fun Gumli colors
-• Daily gifts, plays offline, no internet needed
+• One-finger controls: hold to launch, drag to aim
+• MERGE 40 Gumlis into a GIANT that stomps everything
+• Risk it on the ×10 roulette gate — or hit the skull!
+• Chain reactions: pop a bomb Grumpling and watch them all go boom
+• Collect champions: King, Boom, Tank and Frost Gumli — level them up
+• Open chests, finish daily missions, conquer region after region
+• Boss fights against a giant rock Grumbler
+• Build your village, unlock Gumli colors, play offline
 
 **Category:** Game › Casual (or Arcade)
 **Tags:** crowd, shooter, casual, offline
 **Content rating:** Everyone (cartoon creatures pop, no blood)
-**Ads:** No (until ads are added; then change to "Yes")
-**Data safety:** No data collected (progress saved on device only)
+**Ads:** Yes (AdMob rewarded + interstitial)
+**Data safety:** Device or other IDs, app interactions and crash logs are collected by AdMob / GameAnalytics / Firebase for ads and analytics; not sold. Progress is stored on the device.
 **Privacy policy URL:** https://borakalkan00.github.io/gumli-rush/privacy.html (needs GitHub Pages on)
 
 Images in this folder: 1080×1920 phone screenshots (1–6) and `feature_graphic.png` (1024×500). App icon: `assets/icon-only.png` (resize to 512×512 for the store).
+
+**Ad / store videos:** `store/videos/` — 3 real-gameplay 1080×1920 clips (1 → 1000 army, Giant merge, ×10 roulette). Re-record with `python3 tools/capture.py`.
