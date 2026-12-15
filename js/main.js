@@ -1,5 +1,5 @@
 import * as THREE from '../lib/three.module.min.js';
-import { genLevel, createSim, isBoss, HALF, CANNON_Z, LINE_Z, BASE_Z, MAXP, MAXE } from './sim.js';
+import { FACES, genLevel, createSim, isBoss, HALF, CANNON_Z, LINE_Z, BASE_Z, MAXP, MAXE } from './sim.js';
 import { createFX } from './fx.js';
 import { initAds, showRewarded, maybeInterstitial } from './ads.js';
 import { CFG, fetchRemote } from './config.js';
@@ -223,7 +223,7 @@ const cBody = inst(new THREE.SphereGeometry(0.42, 16, 12), jelly(lam(0x19d6ff), 
 const cCrown = inst(new THREE.CylinderGeometry(0.3, 0.24, 0.26, 6, 1, true), lam(0xffd23d, { side: THREE.DoubleSide }), 60);
 const eBody = inst(new THREE.SphereGeometry(0.42, 12, 10), jelly(lam(0xffffff), 12, 0.08), MAXE);
 eBody.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAXE * 3), 3); eBody.instanceColor.setUsage(THREE.DynamicDrawUsage);
-const ECOL = [[0.55, 0.3, 1], [0.42, 0.18, 0.82], [1, 0.32, 0.6]];
+const ECOL = [[0.55, 0.3, 1], [0.42, 0.18, 0.82], [1, 0.32, 0.6], [0.55, 0.3, 1], [1, 0.55, 0.1]];
 // soft round shadows under every unit
 const shTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); const r = g.createRadialGradient(32, 32, 4, 32, 32, 32); r.addColorStop(0, 'rgba(20,8,40,.55)'); r.addColorStop(1, 'rgba(20,8,40,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
 const shGeo = new THREE.PlaneGeometry(1, 1); shGeo.rotateX(-Math.PI / 2);
@@ -290,8 +290,10 @@ function clearLevel() {
   for (const d of disposables) { try { d.dispose(); } catch (e) { /* ignore */ } }
   disposables.length = 0; gateObjs = []; bladeObjs = []; baseObj = null; bossObj = null; hpLabel = null; levelGroup = null; debris = [];
 }
-function gateColor(g) { return g.op === 'M' ? 0xa45cff : g.op === '-' || g.op === '/' ? 0xff3d5e : g.op === 'x' ? (g.val >= 4 ? 0xffc21f : g.val >= 3 ? 0x2fe0aa : 0x26b6ff) : 0x7b5cff; }
-function gateText(g) { return g.op === 'M' ? 'MERGE ' + g.held + '/' + g.val : g.op === 'x' ? '×' + g.val : g.op === '+' ? '+' + g.val : g.op === '/' ? '÷2' : '−' + Math.max(0, g.left); }
+const FACE_COL = [0xffc21f, 0xff3d5e, 0x2fe0aa, 0x2a1838];
+function faceText(i) { const f = FACES[i]; return f[0] === 'x' ? '×' + f[1] : f[0] === '/' ? '÷' + f[1] : '💀'; }
+function gateColor(g) { return g.op === 'R' ? FACE_COL[g.fi] : g.op === 'M' ? 0xa45cff : g.op === '-' || g.op === '/' ? 0xff3d5e : g.op === 'x' ? (g.val >= 4 ? 0xffc21f : g.val >= 3 ? 0x2fe0aa : 0x26b6ff) : 0x7b5cff; }
+function gateText(g) { return g.op === 'R' ? faceText(g.fi) : g.op === 'M' ? 'MERGE ' + g.held + '/' + g.val : g.op === 'x' ? '×' + g.val : g.op === '+' ? '+' + g.val : g.op === '/' ? '÷2' : '−' + Math.max(0, g.left); }
 function buildGate(g) {
   const grp = new THREE.Group();
   const col = gateColor(g);
@@ -306,6 +308,11 @@ function buildGate(g) {
   L.sp.position.set(0, 1.2, 0.4); grp.add(L.sp);
   grp.position.set(g.x, 0, g.z);
   grp.userData = { panelMat, flash: 0, col, L, bounce: 0, acc: 0, accT: 0, trap: g.op === '-' || g.op === '/', gone: 0, held: -1 };
+  if (g.op === 'R') {
+    const bulbs = []; const bm = track(new THREE.SphereGeometry(0.12, 8, 6));
+    for (let k = 0; k < 10; k++) { const m = new THREE.Mesh(bm, track(new THREE.MeshBasicMaterial({ color: 0xffffff }))); m.position.set(-g.w / 2 + 0.25 + k * (g.w - 0.5) / 9, 2.4, 0.25); grp.add(m); bulbs.push(m); }
+    grp.userData.bulbs = bulbs; grp.userData.fi = -1;
+  }
   if (g.op === 'M') {
     L.sp.scale.set(6.4, 1.07, 1); L.sp.position.y = 2.0;
     const fillMat = track(new THREE.MeshBasicMaterial({ color: 0xffd23d, transparent: true, opacity: 0.85 }));
@@ -537,6 +544,7 @@ function sendLevelEnd(result, stars) {
   progression(result, curLv, sim.t, { time_sec: Math.round(sim.t), army_peak: peakArmy, stars, attempt: S.att[curLv] | 0, revived: sim.revived ? 1 : 0, tier });
   for (const k in gateStats) design('gate:' + k + ':pass', gateStats[k]);
   design('level:army_peak', peakArmy);
+  if (sim.maxChain) design('hook:chain:len', sim.maxChain);
   if (fpsN > 0) { design('perf:fps', Math.round(fpsAcc / fpsN)); design('perf:tier:' + tier); }
   if (curLv === 3 && result === 'complete') fbEvent('tutorial_complete');
 }
@@ -632,8 +640,8 @@ function handleEvents() {
     const e = evs[i];
     switch (e.k) {
       case 'pop': burst(e.x, 0.6, e.z, e.c === 2 ? 16 : e.c === 1 ? 5 : 3, e.c === 0 ? 0 : 1); if (e.c === 0) sfx.squish(); else sfx.pop(); if (e.c === 2) ring(e.x, e.z, 2.5, 0x8b4dff); break;
-      case 'gate': { const gg = sim.gates[e.g]; if (gg) { const key = gg.op === 'x' ? 'x' + gg.val : 'plus'; gateStats[key] = (gateStats[key] | 0) + 1; if (curLv === 1 && !S.tutG) { S.tutG = 1; save(); design('tutorial:step:2'); } } const o = gateObjs[e.g]; if (o) { const u = o.userData; u.flash = 0.18; u.bounce = 0.22; u.acc += e.n || 0; } comboT = 0.8; sfx.gate(); haptic(8); break; }
-      case 'absorb': { const ag = sim.gates[e.g]; if (ag) { const key = ag.op === '-' ? 'minus' : 'div'; gateStats[key] = (gateStats[key] | 0) + 1; } const o = gateObjs[e.g]; if (o) { o.userData.flash = 0.15; const g = sim.gates[e.g]; if (g.op === '-') drawText(o.userData.L, gateText(g), '#ffffff', '#1c1030'); } burst(e.x, 1, e.z, 3, 5, 3); sfx.trap(); break; }
+      case 'gate': { const gg = sim.gates[e.g]; if (gg) { const key = gg.op === 'x' ? 'x' + gg.val : gg.op === 'R' ? '' : 'plus'; if (key) gateStats[key] = (gateStats[key] | 0) + 1; if (curLv === 1 && !S.tutG) { S.tutG = 1; save(); design('tutorial:step:2'); } } const o = gateObjs[e.g]; if (o) { const u = o.userData; u.flash = 0.18; u.bounce = 0.22; u.acc += e.n || 0; } comboT = 0.8; sfx.gate(); haptic(8); break; }
+      case 'absorb': { const ag = sim.gates[e.g]; if (ag) { const key = ag.op === '-' ? 'minus' : ag.op === 'R' ? '' : 'div'; if (!key) { /* counted by rouletteHit */ } else gateStats[key] = (gateStats[key] | 0) + 1; } const o = gateObjs[e.g]; if (o) { o.userData.flash = 0.15; const g = sim.gates[e.g]; if (g.op === '-') drawText(o.userData.L, gateText(g), '#ffffff', '#1c1030'); } burst(e.x, 1, e.z, 3, 5, 3); sfx.trap(); break; }
       case 'gatebreak': { const o = gateObjs[e.g]; if (o) { o.userData.gone = 0.001; burst(o.position.x, 1.2, o.position.z, 40, 5, 7); ring(o.position.x, o.position.z, 4, 0xff3d5e); } sfx.boomS(); shake = Math.max(shake, 0.3); haptic(40, 0); break; }
       case 'blade': if (Math.random() < 0.5) burst(e.x, 0.9, e.z, 2, 6, 6); sfx.blade(); break;
       case 'shot': cannon.userData.recoil = 0.12; if (Math.random() < 0.3) sfx.shot(); break;
@@ -641,6 +649,14 @@ function handleEvents() {
       case 'basehit': if (baseObj) baseObj.userData.hit = 0.15; dmgAcc += e.d; burst(e.x, 1.2, BASE_Z + 2, e.d > 1 ? 20 : 2, e.d > 1 ? 2 : 4, 5); sfx.hit(); haptic(5, 160); if (e.d > 1) bigHit(e.x, BASE_Z + 3); break;
       case 'bosshit': dmgAcc += e.d; burst(e.x, 1.5, e.z, e.d > 1 ? 20 : 2, e.d > 1 ? 2 : 4, 5); sfx.hit(); haptic(5, 160); if (e.d > 1) bigHit(e.x, e.z); break;
       case 'wave': banner('INCOMING!'); break;
+      case 'roulette': if (Math.random() < 0.5) play('click', 0.18, 1.6); break;
+      case 'rouletteHit': { gateStats['roulette_' + FACES[e.f][0] + FACES[e.f][1]] = (gateStats['roulette_' + FACES[e.f][0] + FACES[e.f][1]] | 0) + 1; const o = gateObjs[e.g]; if (o) { o.userData.flash = 0.15; if (e.f === 0 && o.userData.jackT !== Math.floor(sim.t)) { o.userData.jackT = Math.floor(sim.t); const [sx, sy] = toScreen(o.position.x, 3.2, o.position.z); FXD.float(sx, sy, '×10!', 'gold'); ring(o.position.x, o.position.z, 3, 0xffc21f); } } break; }
+      case 'bomb': {
+        burst(e.x, 0.8, e.z, 14 + e.chain * 3, 2, 7); burst(e.x, 1, e.z, 8, 5, 6); ring(e.x, e.z, 4.8, 0xff8a1a);
+        play('boom_s', 0.55, Math.min(2, 0.9 + e.chain * 0.12)); shake = Math.max(shake, 0.2 + Math.min(0.4, e.chain * 0.05)); haptic(12, 60);
+        if (e.chain >= 3 && e.chain > (sim.chainShown | 0)) { sim.chainShown = e.chain; FXD.praise('CHAIN ×' + e.chain + '!', '#ff8a1a'); if (e.chain >= 5 && hitStopCd <= 0) { hitStop = 0.05; hitStopCd = 0.4; } }
+        break;
+      }
       case 'mergeIn': { const o = gateObjs[e.g]; if (o) { o.userData.flash = 0.1; o.userData.bounce = Math.max(o.userData.bounce, 0.08); } gateStats.merge = (gateStats.merge | 0) + 1; if (popBudget-- > 0) play('pop', 0.3, 1.4 + Math.random() * 0.3); haptic(6, 120); break; }
       case 'giant': burst(e.x, 1.5, e.z, 60, 0, 8); burst(e.x, 2, e.z, 30, 2, 6); ring(e.x, e.z, 6, 0xa45cff); sfx.merge(); FXD.praise('GIANT GUMLI!', '#3ff0b8'); shake = Math.max(shake, 0.5); hitStop = 0.08; haptic(60, 0); design('hook:merge:giant', e.hp); break;
       case 'giantgrow': { const [sx, sy] = toScreen(e.x, 4, e.z); FXD.float(sx, sy, 'BIGGER!', 'gold'); play('merge', 0.6, 1.3); ring(e.x, e.z, 4, 0x3ff0b8); break; }
@@ -694,7 +710,8 @@ function renderCrowds(t) {
   for (let i = 0; i < E.n; i++) {
     const ty = E.t[i], s = ty === 1 ? 2.8 : ty === 2 ? 1.05 : 1.3, x = E.x[i], z = E.z[i], b = Math.abs(Math.sin(t * (ty === 2 ? 20 : 12) + E.ph[i])) * 0.2 * s, y = 0.45 * s + b;
     setM(ea, ne, x, y, z, s, s * 1.1, s);
-    const cc = ECOL[ty] || ECOL[0], ci = ne * 3; eBody.instanceColor.array[ci] = cc[0]; eBody.instanceColor.array[ci + 1] = cc[1]; eBody.instanceColor.array[ci + 2] = cc[2];
+    const cc = ECOL[ty] || ECOL[0], ci = ne * 3, pul = ty === 4 && Math.sin(t * 14 + E.ph[i]) > 0.3 ? 0.35 : 0;
+    eBody.instanceColor.array[ci] = cc[0]; eBody.instanceColor.array[ci + 1] = Math.max(0, cc[1] - pul); eBody.instanceColor.array[ci + 2] = cc[2];
     if (ns < MAXP + MAXE + 60) setM(sh, ns++, x, 0.03, z, 1.3 * s, 1, 1.3 * s);
     for (let k = 0; k < 2; k++) {
       const ox = (k ? 0.15 : -0.15) * s, j = ne * 2 + k;
@@ -1078,6 +1095,10 @@ function tick(dt, draw = true) {
       else o.scale.set(sc, sc, 1);
       if (g.op === 'M' && u.held !== g.held) { u.held = g.held; drawText(u.L, gateText(g), '#ffffff', '#3b1a73'); const k2 = g.held / g.val; u.fill.scale.y = Math.max(0.001, k2); u.fill.position.y = 0.15 + 1.7 * k2 / 2; }
       if (u.swirl) u.swirl.rotation.z = t * 4;
+      if (g.op === 'R') {
+        if (u.fi !== g.fi) { u.fi = g.fi; drawText(u.L, faceText(g.fi), '#ffffff', '#1c1030'); u.panelMat.color.setHex(FACE_COL[g.fi]); u.panelMat.emissive.setHex(FACE_COL[g.fi]); u.bounce = Math.max(u.bounce, 0.1); }
+        for (let k = 0; k < u.bulbs.length; k++) u.bulbs[k].material.color.setHex(((k + Math.floor(t * 12)) % 3 === 0) ? 0xffd23d : 0xffffff);
+      }
       u.accT -= dt;
       if (u.acc > 0 && u.accT <= 0) { const [sx, sy] = toScreen(g.x + (Math.random() - 0.5) * g.w * 0.6, 3, g.z); FXD.float(sx, sy - Math.random() * 30, '+' + u.acc, u.acc >= 20 ? 'big' : ''); u.acc = 0; u.accT = 0.38; }
     }

@@ -15,6 +15,7 @@ export function rng(seed) {
 }
 
 export function isBoss(n) { return n % 5 === 0; }
+export const FACES = [['x', 10], ['/', 2], ['x', 3], ['K', 0]];
 
 export function genLevel(n) {
   n = Math.max(1, Math.floor(n));
@@ -67,6 +68,15 @@ export function genLevel(n) {
       chainX = bestLeft ? -3.6 : 3.6;
     }
   }
+  // Roulette gate: risk/reward on the first row
+  if (n >= 8 && (n === 8 || r() < 0.32)) {
+    const rowZ = gates[0].z;
+    for (let k = gates.length - 1; k >= 0; k--) if (Math.abs(gates[k].z - rowZ) < 0.01) gates.splice(k, 1);
+    const left = r() < 0.5;
+    gates.push({ op: 'R', val: 0, w: 4.8, z: rowZ, x0: left ? -3.6 : 3.6 });
+    gates.push({ op: 'x', val: 2, w: 4.8, z: rowZ, x0: left ? 3.6 : -3.6 });
+  }
+  L.bombs = n >= 11 ? Math.min(0.06 + (n - 11) * 0.004, 0.16) : 0;
   // Giant Gumli merge gate
   if (n >= 7 && nRows >= 2 && (n === 7 || r() < 0.38)) {
     const row = Math.floor(nRows / 2), rowZ = zTop - (row * (zTop - zBot)) / (nRows - 1);
@@ -74,7 +84,8 @@ export function genLevel(n) {
     gates.push({ op: 'M', val: Math.min(120, 5 * Math.round((20 + n * 1.5) / 5)), w: 6.6, z: rowZ, x0: 0 });
     gates.sort((a, b) => b.z - a.z);
   }
-  gates.forEach((g, i) => { g.id = i; g.held = 0; g.x = g.x0; g.amp = g.amp || 0; g.sp = g.sp || 0; g.ph = g.ph || 0; g.left = g.op === '-' ? g.val : 0; g.cnt = 0; });
+  gates.sort((a, b) => b.z - a.z);
+  gates.forEach((g, i) => { g.id = i; g.held = 0; g.fi = 0; g.ft = 0.45; g.x = g.x0; g.amp = g.amp || 0; g.sp = g.sp || 0; g.ph = g.ph || 0; g.left = g.op === '-' ? g.val : 0; g.cnt = 0; });
   L.gates = gates;
   // spinning blades between gate rows
   L.blades = [];
@@ -103,6 +114,7 @@ export function createSim(L, up = {}) {
     multi: lvUp('multi') * 0.08,
     champNeed: Math.max(18, 42 - lvUp('champ') * 3),
     P: pool(MAXP), E: pool(MAXE),
+    bombs: [], maxChain: 0,
     gates: L.gates.map(g => Object.assign({}, g)), blades: L.blades.map(b => Object.assign({}, b)),
     baseHP: L.baseHP, baseMax: L.baseHP,
     boss: L.boss ? { x: 0, z: BASE_Z + 6, hp: L.bossHP, max: L.bossHP, r: 2.7, hit: 0 } : null,
@@ -168,6 +180,9 @@ export function createSim(L, up = {}) {
       if (g.amp) g.x = Math.max(-HALF + g.w / 2, Math.min(HALF - g.w / 2, g.x0 + Math.sin(s.t * g.sp + g.ph) * g.amp));
     }
     for (const b of s.blades) { b.x = b.x0 + Math.sin(s.t * b.sp + b.ph) * b.amp; b.a += dt * 9; }
+    for (let gi = 0; gi < s.gates.length; gi++) { const g = s.gates[gi]; if (g.op !== 'R') continue; g.ft -= dt; if (g.ft <= 0) { g.ft = 0.45; g.fi = (g.fi + 1) % FACES.length; ev({ k: 'roulette', g: gi }); } }
+    // bombs waiting to go off (chain reactions)
+    for (let k = s.bombs.length - 1; k >= 0; k--) { const b = s.bombs[k]; b.t -= dt; if (b.t <= 0) { s.bombs.splice(k, 1); explode(b); } }
     s.cx = Math.max(-HALF + 0.8, Math.min(HALF - 0.8, s.cx));
     if (s.reserve > 0 && s.t > 0.3) {
       const k = Math.min(s.reserve, 2); s.reserve -= k;
@@ -199,8 +214,12 @@ export function createSim(L, up = {}) {
         const bit = 1 << gi;
         if (!g.dead && pz > g.z && z <= g.z && (P.m[i] & bit) === 0 && Math.abs(x - g.x) < g.w / 2) {
           P.m[i] |= bit;
+          let gop = g.op, gval = g.val;
+          if (gop === 'R') { const f = FACES[g.fi]; gop = f[0]; gval = f[1]; ev({ k: 'rouletteHit', g: gi, f: g.fi }); }
+          if (gop === 'K') { if (giant) { P.hp[i] = Math.max(1, Math.ceil(P.hp[i] / 2)); continue; } if (!champ) { P.hp[i] = 0; ev({ k: 'absorb', g: gi, x, z }); break; } continue; }
+          if (gop === '/' && g.op === 'R') { if (giant) { P.hp[i] = Math.max(1, Math.ceil(P.hp[i] / 2)); continue; } g.cnt++; if (!champ && g.cnt % 2 === 0) { P.hp[i] = 0; ev({ k: 'absorb', g: gi, x, z }); break; } continue; }
           if (giant) {
-            if (g.op === 'x') { P.hp[i] = Math.min(2500, P.hp[i] * g.val); ev({ k: 'giantgrow', x, z, g: gi }); }
+            if (gop === 'x') { P.hp[i] = Math.min(2500, P.hp[i] * gval); ev({ k: 'giantgrow', x, z, g: gi }); }
             else if (g.op === '+') { P.hp[i] = Math.min(2500, P.hp[i] + g.val * 4); ev({ k: 'giantgrow', x, z, g: gi }); }
             else if (g.op === '-') { const d = Math.min(P.hp[i], g.left); P.hp[i] -= d; g.left -= d; if (g.left <= 0) { g.dead = true; ev({ k: 'gatebreak', g: gi }); } if (P.hp[i] <= 0) { ev({ k: 'pop', x, z, c: 0 }); break; } }
             else if (g.op === '/') { P.hp[i] = Math.max(1, Math.ceil(P.hp[i] / 2)); ev({ k: 'absorb', g: gi, x, z }); }
@@ -224,7 +243,7 @@ export function createSim(L, up = {}) {
             if (!champ && g.cnt % 2 === 0) { P.hp[i] = 0; ev({ k: 'absorb', g: gi, x, z }); break; }
             continue;
           }
-          let extra = g.op === 'x' ? g.val - 1 : g.val;
+          let extra = gop === 'x' ? gval - 1 : gval;
           if (champ) extra *= 3;
           let made = 0;
           for (let k = 0; k < extra; k++) {
@@ -259,7 +278,7 @@ export function createSim(L, up = {}) {
     for (let i = 0; i < E.n; i++) {
       if (E.hp[i] <= 0) continue;
       E.z[i] += (E.t[i] === 1 ? 1.8 : E.t[i] === 2 ? 4.1 : 2.9) * dt;
-      for (const b of s.blades) { const dx = E.x[i] - b.x, dz = E.z[i] - b.z; if (dx * dx + dz * dz < b.r * b.r && E.t[i] !== 1) { E.hp[i] = 0; s.kills++; ev({ k: 'pop', x: E.x[i], z: E.z[i], c: 1 }); ev({ k: 'blade', x: E.x[i], z: E.z[i] }); break; } }
+      for (const b of s.blades) { const dx = E.x[i] - b.x, dz = E.z[i] - b.z; if (dx * dx + dz * dz < b.r * b.r && E.t[i] !== 1) { E.hp[i] = 0; s.kills++; ev({ k: 'pop', x: E.x[i], z: E.z[i], c: 1 }); ev({ k: 'blade', x: E.x[i], z: E.z[i] }); if (E.t[i] === 4) queueBomb(E.x[i], E.z[i], 0); break; } }
       if (E.hp[i] <= 0) continue;
       const tx = steerTarget(E.x[i], E.z[i], 1, pRowN, pRowX);
       E.x[i] += Math.max(-2.2 * dt, Math.min(2.2 * dt, tx - E.x[i]));
@@ -300,7 +319,7 @@ export function createSim(L, up = {}) {
               const d = Math.min(P.hp[p], E.hp[e]);
               P.hp[p] -= d; E.hp[e] -= d;
               if (P.hp[p] <= 0) ev({ k: 'pop', x: P.x[p], z: P.z[p], c: 0 });
-              if (E.hp[e] <= 0) { s.kills++; ev({ k: 'pop', x: ex, z: ez, c: brute ? 2 : 1 }); break outer; }
+              if (E.hp[e] <= 0) { s.kills++; ev({ k: 'pop', x: ex, z: ez, c: brute ? 2 : 1 }); if (E.t[e] === 4) queueBomb(ex, ez, 0); break outer; }
             }
           }
         }
@@ -313,13 +332,13 @@ export function createSim(L, up = {}) {
     // spawner
     if (s.t > 1.5) {
       s.spawnAcc += L.rate * dt;
-      while (s.spawnAcc >= 1) { s.spawnAcc -= 1; spawnE((r() - 0.5) * 2 * (HALF - 1), spawnZ(), r() < L.runners ? 2 : 0); }
+      while (s.spawnAcc >= 1) { s.spawnAcc -= 1; const q = r(); spawnE((r() - 0.5) * 2 * (HALF - 1), spawnZ(), q < L.runners ? 2 : q < L.runners + (L.bombs || 0) ? 4 : 0); }
       s.burstT -= dt;
       if (s.burstT <= 0) {
         s.burstT = L.burstEvery;
         if (L.burstCount > 0) ev({ k: 'wave' });
         const cx = (r() - 0.5) * 2 * (HALF - 2.5);
-        for (let k = 0; k < L.burstCount; k++) spawnE(cx + (r() - 0.5) * 4, spawnZ() - r() * 3, 0);
+        for (let k = 0; k < L.burstCount; k++) spawnE(cx + (r() - 0.5) * 4, spawnZ() - r() * 3, r() < (L.bombs || 0) * 1.5 ? 4 : 0);
       }
       if (L.bruteEvery) {
         s.bruteT -= dt;
@@ -337,13 +356,24 @@ export function createSim(L, up = {}) {
   };
 
   function spawnZ() { return BASE_Z + 3.8; }
+  function queueBomb(x, z, chain) { if (s.bombs.length < 60) s.bombs.push({ x, z, chain, t: chain ? 0.13 : 0.05 }); }
+  function explode(b) {
+    const R2 = 2.4 * 2.4; let killed = 0;
+    for (let e = 0; e < E.n; e++) {
+      if (E.hp[e] <= 0) continue;
+      const dx = E.x[e] - b.x, dz = E.z[e] - b.z;
+      if (dx * dx + dz * dz < R2) { E.hp[e] -= E.t[e] === 1 ? 3 : 1; if (E.hp[e] <= 0) { killed++; s.kills++; ev({ k: 'pop', x: E.x[e], z: E.z[e], c: E.t[e] === 1 ? 2 : 1 }); if (E.t[e] === 4) queueBomb(E.x[e], E.z[e], b.chain + 1); } }
+    }
+    s.maxChain = Math.max(s.maxChain, b.chain + 1);
+    ev({ k: 'bomb', x: b.x, z: b.z, chain: b.chain + 1, killed });
+  }
   function giantStep(i, dt) {
     const gx = P.x[i], gz = P.z[i], R0 = giantR(P.hp[i]);
     // body contact: trades hp with enemies it touches
     for (let e = 0; e < E.n && P.hp[i] > 0; e++) {
       if (E.hp[e] <= 0) continue;
       const dx = E.x[e] - gx, dz = E.z[e] - gz, rr = R0 + (E.t[e] === 1 ? 0.95 : 0.42);
-      if (dx * dx + dz * dz < rr * rr) { const d = Math.min(P.hp[i], E.hp[e]); P.hp[i] -= d; E.hp[e] -= d; if (E.hp[e] <= 0) { s.kills++; ev({ k: 'pop', x: E.x[e], z: E.z[e], c: E.t[e] === 1 ? 2 : 1 }); } }
+      if (dx * dx + dz * dz < rr * rr) { const d = Math.min(P.hp[i], E.hp[e]); P.hp[i] -= d; E.hp[e] -= d; if (E.hp[e] <= 0) { s.kills++; ev({ k: 'pop', x: E.x[e], z: E.z[e], c: E.t[e] === 1 ? 2 : 1 }); if (E.t[e] === 4) queueBomb(E.x[e], E.z[e], 0); } }
     }
     if (P.hp[i] <= 0) { ev({ k: 'giantdie', x: gx, z: gz }); return; }
     // stomp: every 0.7 s crushes enemies around it for free
@@ -353,7 +383,7 @@ export function createSim(L, up = {}) {
       for (let e = 0; e < E.n; e++) {
         if (E.hp[e] <= 0) continue;
         const dx = E.x[e] - gx, dz = E.z[e] - gz;
-        if (dx * dx + dz * dz < SR2) { E.hp[e] -= E.t[e] === 1 ? 3 : 1; hit++; if (E.hp[e] <= 0) { s.kills++; ev({ k: 'pop', x: E.x[e], z: E.z[e], c: E.t[e] === 1 ? 2 : 1 }); } }
+        if (dx * dx + dz * dz < SR2) { E.hp[e] -= E.t[e] === 1 ? 3 : 1; hit++; if (E.hp[e] <= 0) { s.kills++; ev({ k: 'pop', x: E.x[e], z: E.z[e], c: E.t[e] === 1 ? 2 : 1 }); if (E.t[e] === 4) queueBomb(E.x[e], E.z[e], 0); } }
       }
       ev({ k: 'stomp', x: gx, z: gz, r: R0 + 2.2, hit });
     }

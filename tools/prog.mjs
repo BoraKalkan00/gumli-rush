@@ -5,7 +5,7 @@ function play(n, up) {
   while (s.state === 'play' && s.t < 300) {
     let tx = null, zz = -2;
     for (let i = 0; i < s.E.n; i++) if (s.E.z[i] > zz) { zz = s.E.z[i]; tx = s.E.x[i]; }
-    if (tx === null) { let best=null,bv=-1; const rowZ=Math.max(...s.gates.map(g=>g.z)); for(const g of s.gates) if(g.z===rowZ&&!g.dead){const v=g.op==='x'?g.val*3:g.op==='+'?g.val:g.op==='M'?6:-1; if(v>bv){bv=v;best=g;}} if(best){const tt=(CANNON_Z-best.z)/5.4; tx = best.amp? Math.max(-7+best.w/2,Math.min(7-best.w/2,best.x0+Math.sin((s.t+tt)*best.sp+best.ph)*best.amp)) : best.x;} else tx=0; }
+    if (tx === null) { let best=null,bv=-1; const rowZ=Math.max(...s.gates.map(g=>g.z)); for(const g of s.gates) if(g.z===rowZ&&!g.dead){const v=g.op==='x'?g.val*3:g.op==='+'?g.val:g.op==='M'?6:g.op==='R'?7:-1; if(v>bv){bv=v;best=g;}} if(best){const tt=(CANNON_Z-best.z)/5.4; tx = best.amp? Math.max(-7+best.w/2,Math.min(7-best.w/2,best.x0+Math.sin((s.t+tt)*best.sp+best.ph)*best.amp)) : best.x;} else tx=0; }
     s.cx += Math.max(-0.22, Math.min(0.22, tx - s.cx));
     s.step(1/60); s.events.length = 0;
   }
