@@ -20,7 +20,7 @@ jobs:
       - name: Copy game files into www
         run: |
           mkdir -p www
-          cp -r index.html privacy.html js lib icon.svg icon-192.png icon-512.png manifest.webmanifest www/
+          cp -r index.html privacy.html js lib audio icon.svg icon-192.png icon-512.png manifest.webmanifest www/
       - name: Stable debug signing key (lets new APKs install over old ones)
         run: mkdir -p ~/.android && cp signing/debug.keystore ~/.android/debug.keystore
       - name: Create Android project

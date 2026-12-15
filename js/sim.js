@@ -67,7 +67,14 @@ export function genLevel(n) {
       chainX = bestLeft ? -3.6 : 3.6;
     }
   }
-  gates.forEach((g, i) => { g.id = i; g.x = g.x0; g.amp = g.amp || 0; g.sp = g.sp || 0; g.ph = g.ph || 0; g.left = g.op === '-' ? g.val : 0; g.cnt = 0; });
+  // Giant Gumli merge gate
+  if (n >= 7 && nRows >= 2 && (n === 7 || r() < 0.38)) {
+    const row = Math.floor(nRows / 2), rowZ = zTop - (row * (zTop - zBot)) / (nRows - 1);
+    for (let k = gates.length - 1; k >= 0; k--) if (Math.abs(gates[k].z - rowZ) < 0.01) gates.splice(k, 1);
+    gates.push({ op: 'M', val: Math.min(120, 5 * Math.round((20 + n * 1.5) / 5)), w: 6.6, z: rowZ, x0: 0 });
+    gates.sort((a, b) => b.z - a.z);
+  }
+  gates.forEach((g, i) => { g.id = i; g.held = 0; g.x = g.x0; g.amp = g.amp || 0; g.sp = g.sp || 0; g.ph = g.ph || 0; g.left = g.op === '-' ? g.val : 0; g.cnt = 0; });
   L.gates = gates;
   // spinning blades between gate rows
   L.blades = [];
@@ -84,7 +91,7 @@ export function genLevel(n) {
 }
 
 function pool(max) {
-  return { n: 0, x: new Float32Array(max), z: new Float32Array(max), hp: new Int16Array(max), t: new Uint8Array(max), m: new Uint32Array(max), ph: new Float32Array(max) };
+  return { n: 0, x: new Float32Array(max), z: new Float32Array(max), hp: new Int16Array(max), t: new Uint8Array(max), m: new Uint32Array(max), ph: new Float32Array(max), st: new Float32Array(max) };
 }
 
 export function createSim(L, up = {}) {
@@ -127,7 +134,7 @@ export function createSim(L, up = {}) {
   function spawnP(x, z, t, m) {
     if (P.n >= s.cap) return -1;
     const i = P.n++;
-    P.x[i] = Math.max(-HALF + 0.45, Math.min(HALF - 0.45, x)); P.z[i] = z; P.t[i] = t; P.hp[i] = t === 1 ? Math.round(14 * s.champMul) : 1; P.m[i] = m; P.ph[i] = r() * 6.28;
+    P.x[i] = Math.max(-HALF + 0.45, Math.min(HALF - 0.45, x)); P.z[i] = z; P.t[i] = t; P.hp[i] = t === 1 ? Math.round(14 * s.champMul) : 1; P.m[i] = m; P.ph[i] = r() * 6.28; P.st[i] = 0.4;
     return i;
   }
   function spawnE(x, z, t) {
@@ -137,6 +144,8 @@ export function createSim(L, up = {}) {
     return i;
   }
   s.champProgress = () => s.shots / s.champNeed;
+  const giantR = (hp) => 1.0 + Math.min(1.8, Math.sqrt(hp) * 0.12);
+  s.giantR = giantR;
 
   function shoot() {
     s.shots++;
@@ -172,9 +181,9 @@ export function createSim(L, up = {}) {
     const boss = s.boss;
     for (let i = 0; i < P.n; i++) {
       if (P.hp[i] <= 0) continue;
-      const champ = P.t[i] === 1;
+      const champ = P.t[i] === 1, giant = P.t[i] === 3;
       const pz = P.z[i];
-      const z = pz - (champ ? 3.5 : 5.4) * dt;
+      const z = pz - (champ ? 3.5 : giant ? 3.1 : 5.4) * dt;
       P.z[i] = z;
       let x = P.x[i];
       if (boss && boss.hp > 0 && z - boss.z < 7) {
@@ -190,6 +199,19 @@ export function createSim(L, up = {}) {
         const bit = 1 << gi;
         if (!g.dead && pz > g.z && z <= g.z && (P.m[i] & bit) === 0 && Math.abs(x - g.x) < g.w / 2) {
           P.m[i] |= bit;
+          if (giant) {
+            if (g.op === 'x') { P.hp[i] = Math.min(2500, P.hp[i] * g.val); ev({ k: 'giantgrow', x, z, g: gi }); }
+            else if (g.op === '+') { P.hp[i] = Math.min(2500, P.hp[i] + g.val * 4); ev({ k: 'giantgrow', x, z, g: gi }); }
+            else if (g.op === '-') { const d = Math.min(P.hp[i], g.left); P.hp[i] -= d; g.left -= d; if (g.left <= 0) { g.dead = true; ev({ k: 'gatebreak', g: gi }); } if (P.hp[i] <= 0) { ev({ k: 'pop', x, z, c: 0 }); break; } }
+            else if (g.op === '/') { P.hp[i] = Math.max(1, Math.ceil(P.hp[i] / 2)); ev({ k: 'absorb', g: gi, x, z }); }
+            continue;
+          }
+          if (g.op === 'M') {
+            if (champ) continue;
+            P.hp[i] = 0; g.held++; ev({ k: 'mergeIn', g: gi });
+            if (g.held >= g.val) { g.held -= g.val; const gi2 = spawnP(g.x, g.z - 1.8, 3, P.m[i] | bit); if (gi2 >= 0) { P.hp[gi2] = g.val; ev({ k: 'giant', x: g.x, z: g.z - 1.8, hp: g.val }); } else g.held += g.val; }
+            break;
+          }
           if (g.op === '-') {
             if (champ) { g.left = 0; } else { g.left--; P.hp[i] = 0; }
             ev({ k: 'absorb', g: gi, x, z });
@@ -212,22 +234,22 @@ export function createSim(L, up = {}) {
         }
       }
       if (P.hp[i] <= 0) continue;
-      if (!champ) {
+      if (!champ && !giant) {
         let cut = false;
         for (const b of s.blades) { const dx = x - b.x, dz = z - b.z; if (dx * dx + dz * dz < b.r * b.r) { cut = true; break; } }
         if (cut) { P.hp[i] = 0; ev({ k: 'pop', x, z, c: 0 }); ev({ k: 'blade', x, z }); continue; }
       }
       if (boss && boss.hp > 0) {
-        const dx = x - boss.x, dz = z - boss.z, rr = boss.r + (champ ? 0.8 : 0.4);
+        const dx = x - boss.x, dz = z - boss.z, rr = boss.r + (champ ? 0.8 : giant ? giantR(P.hp[i]) : 0.4);
         if (dx * dx + dz * dz < rr * rr) {
-          const dmg = champ ? Math.round(14 * s.champMul) : 1;
+          const dmg = champ ? Math.round(14 * s.champMul) : giant ? P.hp[i] * 2 : 1;
           boss.hp -= dmg; boss.hit = 0.12; P.hp[i] = 0;
           ev({ k: 'bosshit', x, z, d: dmg });
           continue;
         }
       }
-      if (!boss && z <= BASE_Z + 3.4) {
-        const dmg = champ ? Math.round(14 * s.champMul) : 1;
+      if (!boss && z <= BASE_Z + 3.4 + (giant ? giantR(P.hp[i]) - 0.5 : 0)) {
+        const dmg = champ ? Math.round(14 * s.champMul) : giant ? P.hp[i] * 2 : 1;
         s.baseHP -= dmg; P.hp[i] = 0;
         ev({ k: 'basehit', x, z, d: dmg });
       }
@@ -255,6 +277,7 @@ export function createSim(L, up = {}) {
     head.fill(-1);
     for (let i = 0; i < P.n; i++) {
       if (P.hp[i] <= 0) continue;
+      if (P.t[i] === 3) { giantStep(i, dt); continue; }
       const c = Math.floor(P.x[i] - GX0), rw = Math.floor(P.z[i] - GZ0);
       if (c < 0 || c >= GCOLS || rw < 0 || rw >= GROWS) continue;
       const h = rw * GCOLS + c; next[i] = head[h]; head[h] = i;
@@ -314,12 +337,33 @@ export function createSim(L, up = {}) {
   };
 
   function spawnZ() { return BASE_Z + 3.8; }
+  function giantStep(i, dt) {
+    const gx = P.x[i], gz = P.z[i], R0 = giantR(P.hp[i]);
+    // body contact: trades hp with enemies it touches
+    for (let e = 0; e < E.n && P.hp[i] > 0; e++) {
+      if (E.hp[e] <= 0) continue;
+      const dx = E.x[e] - gx, dz = E.z[e] - gz, rr = R0 + (E.t[e] === 1 ? 0.95 : 0.42);
+      if (dx * dx + dz * dz < rr * rr) { const d = Math.min(P.hp[i], E.hp[e]); P.hp[i] -= d; E.hp[e] -= d; if (E.hp[e] <= 0) { s.kills++; ev({ k: 'pop', x: E.x[e], z: E.z[e], c: E.t[e] === 1 ? 2 : 1 }); } }
+    }
+    if (P.hp[i] <= 0) { ev({ k: 'giantdie', x: gx, z: gz }); return; }
+    // stomp: every 0.7 s crushes enemies around it for free
+    P.st[i] -= dt;
+    if (P.st[i] <= 0) {
+      P.st[i] = 0.7; const SR2 = (R0 + 2.2) * (R0 + 2.2); let hit = 0;
+      for (let e = 0; e < E.n; e++) {
+        if (E.hp[e] <= 0) continue;
+        const dx = E.x[e] - gx, dz = E.z[e] - gz;
+        if (dx * dx + dz * dz < SR2) { E.hp[e] -= E.t[e] === 1 ? 3 : 1; hit++; if (E.hp[e] <= 0) { s.kills++; ev({ k: 'pop', x: E.x[e], z: E.z[e], c: E.t[e] === 1 ? 2 : 1 }); } }
+      }
+      ev({ k: 'stomp', x: gx, z: gz, r: R0 + 2.2, hit });
+    }
+  }
 
   function compact(A) {
     let j = 0;
     for (let i = 0; i < A.n; i++) {
       if (A.hp[i] > 0) {
-        if (i !== j) { A.x[j] = A.x[i]; A.z[j] = A.z[i]; A.hp[j] = A.hp[i]; A.t[j] = A.t[i]; A.m[j] = A.m[i]; A.ph[j] = A.ph[i]; }
+        if (i !== j) { A.x[j] = A.x[i]; A.z[j] = A.z[i]; A.hp[j] = A.hp[i]; A.t[j] = A.t[i]; A.m[j] = A.m[i]; A.ph[j] = A.ph[i]; A.st[j] = A.st[i]; }
         j++;
       }
     }
