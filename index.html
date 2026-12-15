@@ -149,6 +149,8 @@ body.capture #hud .top,body.capture #champ,body.capture #tip,body.capture #hint,
 #err{position:fixed;inset:0;display:none;z-index:50;background:#2b1747;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:18px}
 
 .atab{flex:1}
+.cball.mob::after{display:none}.cball.mob::before{content:"";position:absolute;left:50%;top:-6px;width:40px;height:26px;margin-left:-20px;background:var(--acc)}
+.cball.mob.jelly::before{width:30px;height:16px;margin-left:-15px;top:-10px;border-radius:50% 50% 0 0/100% 100% 0 0;transform:rotate(-20deg)}.cball.mob.knight::before{border-radius:22px 22px 4px 4px;top:-8px;box-shadow:0 -10px 0 -14px #ff5a76}.cball.mob.archer::before{width:34px;height:34px;margin-left:-17px;top:-22px;clip-path:polygon(50% 0,100% 100%,0 100%)}
 .cball.can{border-radius:46% 46% 38% 38%;margin-top:10px}.cball.can::after{top:-16px;width:20px;height:32px;margin-left:-10px;border-radius:8px 8px 3px 3px;clip-path:none;background:var(--brl);border:3px solid #fff;box-sizing:border-box;transform:rotate(-14deg);transform-origin:50% 100%}
 .cball.can.twin::after{margin-left:-21px;box-shadow:16px 3px 0 -3px var(--brl),16px 3px 0 0 #fff}.cball.can.rapid::after{width:14px;height:38px;margin-left:-7px;top:-22px}.cball.can.fan::after{width:34px;height:24px;margin-left:-17px;top:-10px;border-radius:12px 12px 3px 3px}
 .ccard .cball.can{width:64px;height:58px}#chRew .cball.can{width:44px;height:40px}
@@ -204,7 +206,7 @@ body.capture #hud .top,body.capture #champ,body.capture #tip,body.capture #hint,
 
 <div id="champs" class="scr">
   <div class="hdr"><button class="btn d ib back">‹</button><h2 class="t" data-i="Armory">Armory</h2><div class="pill"><div class="coin"></div><span class="coins">0</span></div></div>
-  <div class="tabs"><button class="tab atab on" data-a="champs" data-i="Champions">Champions</button><button class="tab atab" data-a="cans" data-i="Cannons">Cannons</button></div>
+  <div class="tabs"><button class="tab atab on" data-a="champs" data-i="Champions">Champions</button><button class="tab atab" data-a="cans" data-i="Cannons">Cannons</button><button class="tab atab" data-a="mobs" data-i="Gumlis">Gumlis</button></div>
   <div class="cgrid" id="cgrid"></div>
 </div>
 

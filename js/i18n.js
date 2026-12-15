@@ -68,6 +68,8 @@ const TR = {
   'Season ends in {t}': 'Sezon bitişi {t}', 'Premium active ✓': 'Premium aktif ✓', 'Unlock Premium · {p}': 'Premium\'u aç · {p}', 'Premium: available in the Android app': 'Premium: Android uygulamasında',
   'CLAIM ALL ({n})': 'HEPSİNİ AL ({n})', 'Win levels to earn XP': 'XP için bölüm kazan', 'PASS CHEST!': 'PASS SANDIĞI!', 'Gumli Pass reward': 'Gumli Pass ödülü', 'Neon': 'Neon', 'Royal': 'Kraliyet',
   'Earn XP by winning levels, finishing missions and playing the Weekly Cup.': 'Bölüm kazanarak, görev bitirerek ve Haftalık Kupa oynayarak XP kazan.',
+  'Gumlis': 'Gumliler', 'Jelly Gumli': 'Jöle Gumli', 'Shield Gumli': 'Kalkanlı Gumli', 'Archer Gumli': 'Okçu Gumli', 'Quick and bouncy. The classic.': 'Hızlı ve zıplak. Klasik.',
+  'Takes 2 hits and hits the castle twice as hard. A bit slower.': '2 darbe dayanır, kaleye 2 kat vurur. Biraz yavaş.', 'Shoots arrows at Grumplings and the castle while running.': 'Koşarken Grumpling\'lere ve kaleye ok atar.',
   // weekly cup
   '🏆 WEEKLY CUP': '🏆 KUPA', 'WEEKLY CUP': 'HAFTALIK KUPA', 'Weekly Cup': 'Haftalık Kupa', 'League': 'Lig',
   '60 seconds. Every castle you destroy comes back stronger. Your best run counts.': '60 saniye. Yıktığın her kale daha güçlü geri gelir. En iyi denemen sayılır.',

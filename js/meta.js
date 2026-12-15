@@ -80,3 +80,10 @@ export function passReward(tier, premium) {
   if (tier % 3 === 0) return { keys: 2, coins: 150 + tier * 20 };
   return { coins: 200 + tier * 25 };
 }
+
+// Gumli types fired by the cannon (the whole army is one type; pick it in the Armory)
+export const MOBS = [
+  { id: 'jelly', name: 'Jelly Gumli', color: 0x34e3b0, unlock: 0, desc: 'Quick and bouncy. The classic.' },
+  { id: 'knight', name: 'Shield Gumli', color: 0xc9d3e6, unlock: 20, desc: 'Takes 2 hits and hits the castle twice as hard. A bit slower.' },
+  { id: 'archer', name: 'Archer Gumli', color: 0x4f9a35, unlock: 30, desc: 'Shoots arrows at Grumplings and the castle while running.' },
+];

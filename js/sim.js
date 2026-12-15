@@ -19,6 +19,8 @@ export function isBoss(n) { return n % 5 === 0; }
 export const FACES = [['x', 10], ['/', 2], ['x', 3], ['K', 0]];
 
 // [interval multiplier, champion shot multiplier, barrel offsets]
+// Gumli types: [hp, speed x, arrow cooldown (0 = none)]
+export const MOB_T = { jelly: [1, 1, 0], knight: [2, 0.88, 0], archer: [1, 1, 1.35] };
 export const CANNON_T = { classic: [1, 1, [0]], twin: [1.6, 1, [-0.5, 0.5]], rapid: [0.74, 1.6, [0]], fan: [2.3, 1, [-0.9, 0, 0.9]] };
 export function genLevel(n, o = {}) {
   n = Math.max(1, Math.floor(n));
@@ -195,7 +197,9 @@ export function createSim(L, up = {}) {
   { // cannon type: [interval x, champion shots x, barrel offsets]; level makes it fire faster
     const C = CANNON_T[up.cannon] || CANNON_T.classic, clv = Math.max(1, Math.min(10, up.canLv | 0 || 1));
     s.interval *= C[0] * Math.pow(0.96, clv - 1); s.offs = C[2];
-    s.champNeed = Math.max(6, Math.round(s.champNeed / C[0] * C[1])); }
+    s.champNeed = Math.max(6, Math.round(s.champNeed / C[0] * C[1]));
+    const M = MOB_T[up.mob] || MOB_T.jelly, mlv = Math.max(1, Math.min(10, up.mobLv | 0 || 1));
+    s.unitHP = M[0]; s.unitSpd = M[1]; s.arrowCd = M[2] ? M[2] * Math.pow(0.95, mlv - 1) : 0; s.multi += 0.02 * (mlv - 1); }
   { const pw = (1 + 0.15 * Math.max(0, (up.champLv || 1) - 1)) * s.champMul;
     const T = { crown: [14, 14, 3.5], bomber: [10, 30, 3.8], tank: [42, 28, 2.6], frost: [14, 14, 3.5] }[s.ctype] || [14, 14, 3.5];
     s.champHP = Math.round(T[0] * pw); s.champDmg = Math.round(T[1] * pw); s.champSpd = T[2]; }
@@ -220,7 +224,7 @@ export function createSim(L, up = {}) {
   function spawnP(x, z, t, m) {
     if (P.n >= s.cap) return -1;
     const i = P.n++;
-    P.x[i] = Math.max(-HALF + 0.45, Math.min(HALF - 0.45, x)); P.z[i] = z; P.t[i] = t; P.hp[i] = t === 1 ? s.champHP : 1; P.m[i] = m; P.ph[i] = r() * 6.28; P.st[i] = 0.4;
+    P.x[i] = Math.max(-HALF + 0.45, Math.min(HALF - 0.45, x)); P.z[i] = z; P.t[i] = t; P.hp[i] = t === 1 ? s.champHP : t === 0 ? s.unitHP : 1; P.m[i] = m; P.ph[i] = r() * 6.28; P.st[i] = 0.4;
     return i;
   }
   function spawnE(x, z, t) {
@@ -301,7 +305,7 @@ export function createSim(L, up = {}) {
       if (P.hp[i] <= 0) continue;
       const champ = P.t[i] === 1, giant = P.t[i] === 3;
       const pz = P.z[i];
-      const z = pz - (champ ? s.champSpd : giant ? 3.1 : 5.4) * dt;
+      const z = pz - (champ ? s.champSpd : giant ? 3.1 : 5.4 * s.unitSpd) * dt;
       P.z[i] = z;
       let x = P.x[i];
       if (boss && boss.hp > 0 && z - boss.z < 7) {
@@ -356,6 +360,18 @@ export function createSim(L, up = {}) {
         }
       }
       if (P.hp[i] <= 0) continue;
+      if (s.arrowCd && !champ && !giant) { // Archer Gumli: shoots the nearest Grumpling ahead
+        P.st[i] -= dt;
+        if (P.st[i] <= 0) {
+          P.st[i] = s.arrowCd; let best = -1, bd = 26;
+          for (let e = 0; e < E.n; e++) { if (E.hp[e] <= 0) continue; const dz = z - E.z[e]; if (dz < 0 || dz > 5) continue; const dx = E.x[e] - x, d2 = dx * dx + dz * dz; if (d2 < bd) { bd = d2; best = e; } }
+          if (best >= 0) {
+            E.hp[best]--; ev({ k: 'arrow', x, z, ex: E.x[best], ez: E.z[best] });
+            if (E.hp[best] <= 0) { s.kills++; ev({ k: 'pop', x: E.x[best], z: E.z[best], c: E.t[best] === 1 ? 2 : 1 }); if (E.t[best] === 4) queueBomb(E.x[best], E.z[best], 0); }
+          } else if (boss && boss.hp > 0 && z - boss.z < 8) { boss.hp--; boss.hit = 0.08; ev({ k: 'arrow', x, z, ex: boss.x, ez: boss.z }); ev({ k: 'bosshit', x: boss.x, z: boss.z, d: 1 }); }
+          else if (!boss && s.baseHP > 0 && z - BASE_Z < 10) { s.baseHP--; ev({ k: 'arrow', x, z, ex: x, ez: BASE_Z + 2 }); ev({ k: 'basehit', x, z: BASE_Z + 3, d: 1 }); }
+        }
+      }
       if (!champ && !giant) {
         let cut = false;
         for (const b of s.blades) { const dx = x - b.x, dz = z - b.z; if (dx * dx + dz * dz < b.r * b.r) { cut = true; break; } }
@@ -364,14 +380,14 @@ export function createSim(L, up = {}) {
       if (boss && boss.hp > 0) {
         const dx = x - boss.x, dz = z - boss.z, rr = boss.r + (champ ? 0.8 : giant ? giantR(P.hp[i]) : 0.4);
         if (dx * dx + dz * dz < rr * rr) {
-          const dmg = champ ? s.champDmg : giant ? P.hp[i] * 2 : 1;
+          const dmg = champ ? s.champDmg : giant ? P.hp[i] * 2 : P.hp[i];
           boss.hp -= dmg; boss.hit = 0.12; P.hp[i] = 0;
           ev({ k: 'bosshit', x, z, d: dmg });
           continue;
         }
       }
       if (!boss && z <= BASE_Z + 3.4 + (giant ? giantR(P.hp[i]) - 0.5 : 0)) {
-        const dmg = champ ? s.champDmg : giant ? P.hp[i] * 2 : 1;
+        const dmg = champ ? s.champDmg : giant ? P.hp[i] * 2 : P.hp[i];
         s.baseHP -= dmg; P.hp[i] = 0;
         ev({ k: 'basehit', x, z, d: dmg });
       }

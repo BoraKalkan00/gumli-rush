@@ -3,7 +3,7 @@ import { FACES, genLevel, createSim, isBoss, HALF, CANNON_Z, LINE_Z, BASE_Z, MAX
 import { createFX } from './fx.js';
 import { t as T, getLang, setLang, applyDom } from './i18n.js';
 import { createCastleFX } from './castle.js';
-import { CHAMPS, CANNONS, champMaxLv, champUpShards, champUpCoins, regionOf, KEYS_PER_CHEST, chestRewards, makeMissions, applyMission, MTEXT, PASS_TIERS, PASS_XP, seasonOf, passReward } from './meta.js';
+import { CHAMPS, CANNONS, MOBS, champMaxLv, champUpShards, champUpCoins, regionOf, KEYS_PER_CHEST, chestRewards, makeMissions, applyMission, MTEXT, PASS_TIERS, PASS_XP, seasonOf, passReward } from './meta.js';
 import { initAds, showRewarded, maybeInterstitial, setNoAds } from './ads.js';
 import { iapInit, buyNoAds, restoreNoAds, buyPass } from './iap.js';
 import { CFG, fetchRemote } from './config.js';
@@ -18,7 +18,7 @@ const TEST = /[?&]test/.test(location.search);
 
 // ---------- save ----------
 const KEY = 'gumli_rush_v1';
-const DEF = { lv: 1, stars: {}, coins: 0, up: { rate: 0, multi: 0, champ: 0, income: 0 }, b: { mine: 0, wall: 0, hall: 0, barracks: 0 }, mineT: 0, skin: 'mint', owned: ['mint'], daily: { n: 0, last: '' }, skinP: 0, freeT: 0, tier: '', att: {}, tutG: 0, noAds: 0, champSel: 'crown', champs: { crown: { lv: 1, sh: 0, own: 1 }, bomber: { lv: 1, sh: 0, own: 0 }, tank: { lv: 1, sh: 0, own: 0 }, frost: { lv: 1, sh: 0, own: 0 } }, keys: 0, mis: { day: '', list: [], bonus: 0 }, sound: 1, music: 1, tut: 0, tutU: 0, canSel: 'classic', cans: { classic: { lv: 1, sh: 0, own: 1 }, twin: { lv: 1, sh: 0, own: 0 }, rapid: { lv: 1, sh: 0, own: 0 }, fan: { lv: 1, sh: 0, own: 0 } }, pass: { s: -1, xp: 0, cf: 0, cp: 0, prem: -1 }, ev: { wk: -1, lv: 0, h: 0, end: 0, best: 0, bc: 0, ms: 0, day: '', used: 0, ads: 0, runs: 0, prev: null } };
+const DEF = { lv: 1, stars: {}, coins: 0, up: { rate: 0, multi: 0, champ: 0, income: 0 }, b: { mine: 0, wall: 0, hall: 0, barracks: 0 }, mineT: 0, skin: 'mint', owned: ['mint'], daily: { n: 0, last: '' }, skinP: 0, freeT: 0, tier: '', att: {}, tutG: 0, noAds: 0, champSel: 'crown', champs: { crown: { lv: 1, sh: 0, own: 1 }, bomber: { lv: 1, sh: 0, own: 0 }, tank: { lv: 1, sh: 0, own: 0 }, frost: { lv: 1, sh: 0, own: 0 } }, keys: 0, mis: { day: '', list: [], bonus: 0 }, sound: 1, music: 1, tut: 0, tutU: 0, mobSel: 'jelly', mobs: { jelly: { lv: 1, sh: 0, own: 1 }, knight: { lv: 1, sh: 0, own: 0 }, archer: { lv: 1, sh: 0, own: 0 } }, canSel: 'classic', cans: { classic: { lv: 1, sh: 0, own: 1 }, twin: { lv: 1, sh: 0, own: 0 }, rapid: { lv: 1, sh: 0, own: 0 }, fan: { lv: 1, sh: 0, own: 0 } }, pass: { s: -1, xp: 0, cf: 0, cp: 0, prem: -1 }, ev: { wk: -1, lv: 0, h: 0, end: 0, best: 0, bc: 0, ms: 0, day: '', used: 0, ads: 0, runs: 0, prev: null } };
 function load() {
   const d = JSON.parse(JSON.stringify(DEF));
   try {
@@ -44,6 +44,8 @@ function load() {
       if (typeof s.skin === 'string' && d.owned.includes(s.skin)) d.skin = s.skin;
       if (s.cans && typeof s.cans === 'object') for (const k in d.cans) if (s.cans[k]) d.cans[k] = { lv: Math.max(1, Math.min(10, s.cans[k].lv | 0)), sh: Math.max(0, s.cans[k].sh | 0), own: k === 'classic' || s.cans[k].own ? 1 : 0 };
       if (typeof s.canSel === 'string' && d.cans[s.canSel] && d.cans[s.canSel].own) d.canSel = s.canSel;
+      if (s.mobs && typeof s.mobs === 'object') for (const k in d.mobs) if (s.mobs[k]) d.mobs[k] = { lv: Math.max(1, Math.min(10, s.mobs[k].lv | 0)), sh: Math.max(0, s.mobs[k].sh | 0), own: k === 'jelly' || s.mobs[k].own ? 1 : 0 };
+      if (typeof s.mobSel === 'string' && d.mobs[s.mobSel] && d.mobs[s.mobSel].own) d.mobSel = s.mobSel;
       d.tutU = s.tutU ? 1 : 0;
       if (s.pass && typeof s.pass === 'object') { const q = s.pass, n = (v) => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0); d.pass = { s: Number.isFinite(q.s) ? Math.floor(q.s) : -1, xp: n(q.xp), cf: Math.min(PASS_TIERS, n(q.cf)), cp: Math.min(PASS_TIERS, n(q.cp)), prem: Number.isFinite(q.prem) ? Math.floor(q.prem) : -1 }; }
       if (s.ev && typeof s.ev === 'object') { const e = s.ev, n = (v) => (Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0); d.ev = { wk: Number.isFinite(e.wk) ? Math.floor(e.wk) : -1, lv: n(e.lv), h: n(e.h), end: n(e.end), best: n(e.best), bc: n(e.bc), ms: Math.min(MILESTONES.length, n(e.ms)), day: String(e.day || ''), used: n(e.used), ads: Math.min(AD_TICKETS_PER_DAY, n(e.ads)), runs: n(e.runs), prev: e.prev && Number.isFinite(e.prev.rank) ? { wk: e.prev.wk | 0, rank: Math.max(1, e.prev.rank | 0), claimed: e.prev.claimed ? 1 : 0 } : null }; }
@@ -269,6 +271,14 @@ function sproutGeo() {
   const leaf = new THREE.SphereGeometry(0.5, 6, 3), stem = new THREE.CylinderGeometry(0.025, 0.035, 0.16, 4, 1, true);
   return mergeGeos([[stem, M4(0, 0.04, 0, 0, 0, 0, 1, 1, 1)], [leaf, M4(-0.1, 0.13, 0, 0, 0, 0.55, 0.32, 0.07, 0.16)], [leaf, M4(0.1, 0.13, 0, 0, 0, -0.55, 0.32, 0.07, 0.16)]]);
 }
+function helmGeo() {
+  const dome = new THREE.SphereGeometry(0.34, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), plume = new THREE.BoxGeometry(0.07, 0.2, 0.3), rim = new THREE.CylinderGeometry(0.36, 0.36, 0.05, 10, 1, true);
+  return mergeGeos([[dome, M4(0, -0.13, 0, 0, 0, 0, 1, 0.85, 1)], [rim, M4(0, -0.12, 0, 0, 0, 0, 1, 1, 1)], [plume, M4(0, 0.2, 0.02, 0, 0, 0, 1, 1, 1)]]);
+}
+function hoodGeo() {
+  const cone = new THREE.ConeGeometry(0.3, 0.5, 8), quiver = new THREE.CylinderGeometry(0.06, 0.06, 0.4, 5);
+  return mergeGeos([[cone, M4(0, 0.06, 0.04, -0.35, 0, 0, 1, 1, 1)], [quiver, M4(0.18, -0.2, 0.3, 0.5, 0, -0.3, 1, 1, 1)]]);
+}
 const BODY = gumdropGeo(12), BODY_MID = gumdropGeo(10), BODY_LO = gumdropGeo(7), BODY_HI = gumdropGeo(22), SPROUT = sproutGeo(), FOOT = new THREE.IcosahedronGeometry(0.5, 0);
 // level of detail per quality tier (many hundreds of copies are drawn, so every triangle counts)
 function applyLOD() {
@@ -309,6 +319,22 @@ function jelly(mat, speed = 14, amt = 0.1) {
 const pBody = inst(BODY, jelly(lam(0x34e3b0)), MAXP);
 const giantMat = jelly(lam(0x34e3b0), 6, 0.07);
 const pSprout = inst(SPROUT, lam(0x2fae4f), MAXP);
+const HATS = { jelly: [SPROUT, 0x2fae4f], knight: [helmGeo(), 0xd7deec], archer: [hoodGeo(), 0x3f7a2a] };
+function styleMob(id) { const h = HATS[id] || HATS.jelly; pSprout.geometry = h[0]; pSprout.material.color.setHex(h[1]); }
+// arrows of Archer Gumlis
+const ARROWS = [], arrowMesh = inst(new THREE.BoxGeometry(0.14, 0.14, 1.2), lam(0xffe14d, { emissive: 0x8a5a00, emissiveIntensity: 0.6 }), 90), arrowDummy = new THREE.Object3D();
+function arrowsClear() { ARROWS.length = 0; arrowMesh.count = 0; }
+function arrowShot(e) { if (ARROWS.length < 90) ARROWS.push({ x0: e.x, z0: e.z, x1: e.ex, z1: e.ez, t: 0 }); }
+function arrowsUpdate(dt) {
+  let n = 0;
+  for (let i = ARROWS.length - 1; i >= 0; i--) {
+    const a = ARROWS[i]; a.t += dt / 0.3; if (a.t >= 1) { ARROWS.splice(i, 1); burst(a.x1, 0.9, a.z1, 3, 3, 4); continue; }
+    const k = a.t, x = a.x0 + (a.x1 - a.x0) * k, z = a.z0 + (a.z1 - a.z0) * k, y = 1.1 + Math.sin(k * Math.PI) * 1.2;
+    arrowDummy.position.set(x, y, z); arrowDummy.rotation.set(-Math.cos(k * Math.PI) * 0.5, Math.atan2(a.x1 - a.x0, a.z1 - a.z0), 0); arrowDummy.updateMatrix();
+    arrowMesh.setMatrixAt(n++, arrowDummy.matrix);
+  }
+  arrowMesh.count = n; arrowMesh.instanceMatrix.needsUpdate = true;
+}
 const footMat = lam(0x1fa982), pFeet = inst(FOOT, footMat, MAXP * 2 + 120);
 const gLabels = [];
 const gBody = inst(BODY_HI, giantMat, 12);
@@ -638,8 +664,8 @@ function startLevelNow(n, Lpre) {
   curLv = n; evRun = !!Lpre;
   genLevel.scale = CFG.difficulty_mult * TIERS[tier].hp;
   const L = Lpre || genLevel(n);
-  sim = createSim(L, Object.assign({}, S.up, S.b, { cap: Math.min(CFG.max_units, TIERS[tier].cap), champType: S.champSel, champLv: S.champs[S.champSel].lv, cannon: S.canSel, canLv: S.cans[S.canSel].lv, ult: evRun || n >= ULT_LV }));
-  styleChampion(S.champSel); styleCannon(S.canSel); meteorsClear(); $('ult').style.display = sim.ultOn ? 'grid' : 'none'; lastUlt = -1; lvlStats = { champs: 0, giants: 0, x10: 0 };
+  sim = createSim(L, Object.assign({}, S.up, S.b, { cap: Math.min(CFG.max_units, TIERS[tier].cap), champType: S.champSel, champLv: S.champs[S.champSel].lv, cannon: S.canSel, canLv: S.cans[S.canSel].lv, mob: S.mobSel, mobLv: S.mobs[S.mobSel].lv, ult: evRun || n >= ULT_LV }));
+  styleChampion(S.champSel); styleCannon(S.canSel); styleMob(S.mobSel); arrowsClear(); meteorsClear(); $('ult').style.display = sim.ultOn ? 'grid' : 'none'; lastUlt = -1; lvlStats = { champs: 0, giants: 0, x10: 0 };
   if (!evRun) { S.att[n] = (S.att[n] | 0) + 1; save(); }
   gateStats = {}; fpsAcc = 0; fpsN = 0;
   if (!evRun) progression('start', n, undefined, { attempt: S.att[n], tier });
@@ -867,6 +893,7 @@ function handleEvents() {
       }
       case 'done': banner(T('TIME!')); break;
       case 'meteorFall': meteorFall(e.x, e.z, e.t); break;
+      case 'arrow': arrowShot(e); if (popBudget-- > 0 && Math.random() < 0.3) play('whoosh', 0.12, 2.2); break;
       case 'ult': $('tip').classList.remove('on'); FXD.praise(T('CANDY METEOR!'), '#ff6bb0'); play('whoosh', 0.9, 0.7); haptic(40, 0); design('ult:use'); break;
       case 'meteor': burst(e.x, 1, e.z, 40, 2, 9); burst(e.x, 1.2, e.z, 20, 5, 7); ring(e.x, e.z, 6.5, 0xff6bb0); ring(e.x, e.z, 3.5, 0xffffff); CF.dust(e.x, 0.6, e.z, 4, 4, 0xffb8d8); sfx.boomS(); shake = Math.max(shake, 0.45); haptic(30, 0); break;
       case 'breach': shake = 0.7; burst(e.x, 1, LINE_Z, 40, 1, 7); sfx.boom(); break;
@@ -1335,36 +1362,37 @@ let armTab = 'champs';
 function buildChamps() {
   const g = $('cgrid'); g.innerHTML = '';
   for (const t of document.querySelectorAll('.atab')) t.classList.toggle('on', t.dataset.a === armTab);
-  const isCan = armTab === 'cans', LIST = isCan ? CANNONS : CHAMPS;
+  const isCan = armTab === 'cans', isMob = armTab === 'mobs', LIST = isCan ? CANNONS : isMob ? MOBS : CHAMPS;
   for (const c of LIST) {
-    const st = stOf(c), own = !!st.own, sel = (isCan ? S.canSel : S.champSel) === c.id, maxed = st.lv >= champMaxLv;
+    const st = stOf(c), own = !!st.own, sel = (isCan ? S.canSel : isMob ? S.mobSel : S.champSel) === c.id, maxed = st.lv >= champMaxLv;
     const need = own ? champUpShards(st.lv) : c.unlock, cost = champUpCoins(st.lv);
     const d = document.createElement('div'); d.className = 'ccard' + (sel ? ' sel' : '') + (own ? '' : ' lock');
     let btns;
     if (!own) btns = `<button class="btn ${st.sh >= c.unlock ? 'g' : 'd'}" data-a="unlock" ${st.sh >= c.unlock ? '' : 'disabled'}>${st.sh >= c.unlock ? T('UNLOCK') : '🔒 ' + st.sh + '/' + c.unlock}</button>`;
-    else btns = `<button class="btn ${sel ? 'd' : 'g'}" data-a="sel" ${sel ? 'disabled' : ''}>${sel ? T(isCan ? 'EQUIPPED' : 'IN BATTLE') : T('USE')}</button>` +
+    else btns = `<button class="btn ${sel ? 'd' : 'g'}" data-a="sel" ${sel ? 'disabled' : ''}>${sel ? T(isCan || isMob ? 'EQUIPPED' : 'IN BATTLE') : T('USE')}</button>` +
       (maxed ? `<button class="btn d" disabled>${T('MAX')}</button>` : `<button class="btn o" data-a="up" ${st.sh >= need && S.coins >= cost ? '' : 'disabled'}>⬆ <span class="coin" style="display:inline-block;width:16px;height:16px;vertical-align:-2px"></span>${fmt(cost)}</button>`);
     d.innerHTML = `${cardBall(c)}<b>${T(c.name)}</b><span class="lv">${own ? T('Level {n}', { n: st.lv }) : T('Locked')}</span><small>${T(c.desc)}</small>
       <div class="gbar"><i style="width:${Math.min(100, st.sh / need * 100)}%"></i></div><span class="lv">🃏 ${st.sh}/${maxed ? '—' : need}</span>${btns}`;
     d.querySelectorAll('button[data-a]').forEach(b => b.addEventListener('click', () => {
       const a = b.dataset.a; sfx.click();
-      if (a === 'unlock' && st.sh >= c.unlock) { st.sh -= c.unlock; st.own = 1; if (isCan) S.canSel = c.id; else S.champSel = c.id; design((isCan ? 'cannon' : 'champ') + ':unlock:' + c.id); FXD.confetti(); sfx.praise(2); }
-      else if (a === 'sel') { if (isCan) S.canSel = c.id; else S.champSel = c.id; }
-      else if (a === 'up' && st.sh >= need && S.coins >= cost) { st.sh -= need; S.coins -= cost; st.lv++; trackCoins(false, cost, isCan ? 'cannon' : 'champion', c.id + '_' + st.lv); design((isCan ? 'cannon' : 'champ') + ':up:' + c.id + ':' + st.lv); sfx.coin(); }
+      if (a === 'unlock' && st.sh >= c.unlock) { st.sh -= c.unlock; st.own = 1; if (isCan) S.canSel = c.id; else if (isMob) S.mobSel = c.id; else S.champSel = c.id; design((isCan ? 'cannon' : isMob ? 'mob' : 'champ') + ':unlock:' + c.id); FXD.confetti(); sfx.praise(2); }
+      else if (a === 'sel') { if (isCan) S.canSel = c.id; else if (isMob) S.mobSel = c.id; else S.champSel = c.id; }
+      else if (a === 'up' && st.sh >= need && S.coins >= cost) { st.sh -= need; S.coins -= cost; st.lv++; trackCoins(false, cost, isCan ? 'cannon' : isMob ? 'mob' : 'champion', c.id + '_' + st.lv); design((isCan ? 'cannon' : isMob ? 'mob' : 'champ') + ':up:' + c.id + ':' + st.lv); sfx.coin(); }
       save(); buildChamps(); refreshCoins();
     }));
     g.appendChild(d);
   }
 }
-function champReady() { return CHAMPS.concat(CANNONS).some(c => { const st = stOf(c); return st.own ? st.lv < champMaxLv && st.sh >= champUpShards(st.lv) && S.coins >= champUpCoins(st.lv) : st.sh >= c.unlock; }); }
+function champReady() { return CHAMPS.concat(CANNONS, MOBS).some(c => { const st = stOf(c); return st.own ? st.lv < champMaxLv && st.sh >= champUpShards(st.lv) && S.coins >= champUpCoins(st.lv) : st.sh >= c.unlock; }); }
 // shards go to the champion or cannon closest to unlocking / upgrading
-function stOf(c) { return CANNONS.includes(c) ? S.cans[c.id] : S.champs[c.id]; }
+function stOf(c) { return CANNONS.includes(c) ? S.cans[c.id] : MOBS.includes(c) ? S.mobs[c.id] : S.champs[c.id]; }
 function shardTarget() {
-  const all = CHAMPS.concat(CANNONS), locked = all.filter(c => !stOf(c).own);
+  const all = CHAMPS.concat(CANNONS, MOBS), locked = all.filter(c => !stOf(c).own);
   if (locked.length) return locked.sort((a, b) => (a.unlock - stOf(a).sh) - (b.unlock - stOf(b).sh))[0];
   return all.filter(c => stOf(c).lv < champMaxLv).sort((a, b) => stOf(a).lv - stOf(b).lv)[0] || CHAMPS[0];
 }
-function cardBall(c) { return CANNONS.includes(c) ? `<div class="cball can ${c.id}" style="background:radial-gradient(circle at 35% 30%,#fff9,${hex(c.color)} 55%);--brl:${c.id === 'classic' ? '#ffffff' : hex(c.color)}"></div>` : `<div class="cball" style="${champCss(c)}"></div>`; }
+function cardBall(c) { if (MOBS.includes(c)) return `<div class="cball mob ${c.id}" style="background:radial-gradient(circle at 35% 30%,#fff9,${hex(SKINS.find(k => k.id === S.skin).c)} 55%);--acc:${hex(c.color)}"></div>`;
+  return CANNONS.includes(c) ? `<div class="cball can ${c.id}" style="background:radial-gradient(circle at 35% 30%,#fff9,${hex(c.color)} 55%);--brl:${c.id === 'classic' ? '#ffffff' : hex(c.color)}"></div>` : `<div class="cball" style="${champCss(c)}"></div>`; }
 let chestState = null;
 function openChest(kind, then) {
   const r = chestRewards(S.lv), tgt = shardTarget();
@@ -1702,7 +1730,7 @@ function tick(dt, draw = true) {
   updFX(sdt);
   updDebris(sdt);
   updDeaths(sdt);
-  CF.update(sdt); meteorsUpdate(sdt);
+  CF.update(sdt); meteorsUpdate(sdt); arrowsUpdate(sdt);
   updRings(dt);
   updClouds(dt);
   FXD.updConfetti(dt);
