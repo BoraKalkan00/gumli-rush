@@ -242,6 +242,31 @@ const cannon = new THREE.Group();
 cannon.position.set(0, 0, CANNON_Z); scene.add(cannon);
 
 // ---------- crowds (instanced) ----------
+// ---------- character geometry ----------
+// gumdrop body: wide soft bottom, round top (centered like the old sphere, radius ~0.42)
+function gumdropGeo(seg = 14) {
+  const pts = [[0, -0.40], [0.26, -0.39], [0.40, -0.32], [0.46, -0.16], [0.45, 0.02], [0.40, 0.17], [0.30, 0.31], [0.16, 0.40], [0, 0.43]].map(([x, y]) => new THREE.Vector2(x, y));
+  const g = new THREE.LatheGeometry(pts, seg); g.computeVertexNormals(); return g;
+}
+function mergeGeos(parts) {
+  let n = 0; const ps = parts.map(([g, m]) => { const q = g.index ? g.toNonIndexed() : g.clone(); q.applyMatrix4(m); n += q.attributes.position.count; return q; });
+  const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3); let o = 0;
+  for (const q of ps) { pos.set(q.attributes.position.array, o * 3); nor.set(q.attributes.normal.array, o * 3); o += q.attributes.position.count; q.dispose(); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); return g;
+}
+const M4 = (x, y, z, rx, ry, rz, sx, sy, sz) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz));
+// two-leaf sprout on a little stem
+function sproutGeo() {
+  const leaf = new THREE.SphereGeometry(0.5, 8, 6), stem = new THREE.CylinderGeometry(0.025, 0.035, 0.16, 6);
+  return mergeGeos([[stem, M4(0, 0.04, 0, 0, 0, 0, 1, 1, 1)], [leaf, M4(-0.1, 0.13, 0, 0, 0, 0.55, 0.32, 0.07, 0.16)], [leaf, M4(0.1, 0.13, 0, 0, 0, -0.55, 0.32, 0.07, 0.16)]]);
+}
+const BODY = gumdropGeo(14), BODY_HI = gumdropGeo(22), SPROUT = sproutGeo(), FOOT = new THREE.SphereGeometry(0.5, 8, 6);
+function setMRx(a, i, x, y, z, sx, sy, sz, rx) {
+  const o = i * 16, c = Math.cos(rx), sn = Math.sin(rx);
+  a[o] = sx; a[o + 1] = 0; a[o + 2] = 0; a[o + 3] = 0; a[o + 4] = 0; a[o + 5] = c * sy; a[o + 6] = sn * sy; a[o + 7] = 0;
+  a[o + 8] = 0; a[o + 9] = -sn * sz; a[o + 10] = c * sz; a[o + 11] = 0; a[o + 12] = x; a[o + 13] = y; a[o + 14] = z; a[o + 15] = 1;
+}
+
 // jelly wobble: every Gumli/Grumpling squashes and stretches on its own rhythm (vertex shader)
 const jellyT = { value: 0 };
 function jelly(mat, speed = 14, amt = 0.1) {
@@ -267,16 +292,55 @@ function jelly(mat, speed = 14, amt = 0.1) {
   };
   return mat;
 }
-const pBody = inst(new THREE.SphereGeometry(0.42, 12, 10), jelly(lam(0x34e3b0)), MAXP);
+const pBody = inst(BODY, jelly(lam(0x34e3b0)), MAXP);
 const giantMat = jelly(lam(0x34e3b0), 6, 0.07);
-const pSprout = inst(new THREE.ConeGeometry(0.1, 0.3, 6), lam(0x239a45), MAXP);
+const pSprout = inst(SPROUT, lam(0x2fae4f), MAXP);
+const footMat = lam(0x1fa982), pFeet = inst(FOOT, footMat, MAXP * 2 + 120);
 const gLabels = [];
-const gBody = inst(new THREE.SphereGeometry(0.42, 22, 16), giantMat, 12);
+const gBody = inst(BODY_HI, giantMat, 12);
 for (let i = 0; i < 12; i++) { const L = label(256, 128, 1.6); L.sp.visible = false; scene.add(L.sp); gLabels.push(L); }
-const gSprout = inst(new THREE.ConeGeometry(0.1, 0.3, 8), lam(0x239a45), 12);
-const cBody = inst(new THREE.SphereGeometry(0.42, 16, 12), jelly(lam(0x19d6ff), 9, 0.08), 60);
+const gSprout = inst(SPROUT, lam(0x2fae4f), 12);
+const cBody = inst(BODY_HI, jelly(lam(0x19d6ff), 9, 0.08), 60);
 const cCrown = inst(new THREE.CylinderGeometry(0.3, 0.24, 0.26, 6, 1, true), lam(0xffd23d, { side: THREE.DoubleSide }), 60);
-const eBody = inst(new THREE.SphereGeometry(0.42, 12, 10), jelly(lam(0xffffff), 12, 0.08), MAXE);
+const eBody = inst(BODY, jelly(lam(0xffffff), 12, 0.08), MAXE);
+const eFeet = inst(FOOT, lam(0x3a1a6e), MAXE * 2);
+const eArm = inst(FOOT, lam(0x6b3ad0), MAXE * 2);
+// death animation: body squashes flat, then leaves a jelly splat that shrinks away
+const ghostMat = jelly(lam(0xffffff), 20, 0.05);
+const ghosts = inst(BODY, ghostMat, 260);
+ghosts.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(260 * 3), 3); ghosts.instanceColor.setUsage(THREE.DynamicDrawUsage);
+const splatGeo = new THREE.CircleGeometry(0.5, 12); splatGeo.rotateX(-Math.PI / 2);
+const splats = inst(splatGeo, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7, depthWrite: false }), 260);
+splats.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(260 * 3), 3); splats.instanceColor.setUsage(THREE.DynamicDrawUsage); splats.renderOrder = 1;
+const DG = [], DS = [];
+const skinRGB = [0.2, 0.89, 0.69];
+function deathFx(x, z, kind) {
+  if (DG.length >= 250) return;
+  const s = kind === 2 ? 2.8 : kind === 1 ? 1.3 : 1.3;
+  const c = kind === 0 ? skinRGB : kind === 2 ? ECOL[1] : ECOL[0];
+  DG.push({ x, z, t: 0, s, c, flip: kind === 0 ? -1 : 1 });
+}
+function updDeaths(dt) {
+  const ga = ghosts.instanceMatrix.array, gc = ghosts.instanceColor.array, sa = splats.instanceMatrix.array, sc = splats.instanceColor.array;
+  let n = 0;
+  for (let i = 0; i < DG.length; i++) {
+    const d = DG[i]; d.t += dt;
+    if (d.t >= 0.16) { if (DS.length < 250) DS.push({ x: d.x, z: d.z, t: 0, r: d.s * 0.75, c: d.c }); DG[i] = DG[DG.length - 1]; DG.pop(); i--; continue; }
+    const k = d.t / 0.16, sy = 1 - 0.85 * k, sxz = 1 + 0.75 * k;
+    setM(ga, n, d.x, 0.42 * d.s * 1.1 * sy, d.z, d.s * sxz, d.s * 1.1 * sy, d.s * sxz);
+    gc[n * 3] = d.c[0]; gc[n * 3 + 1] = d.c[1]; gc[n * 3 + 2] = d.c[2]; n++;
+  }
+  ghosts.count = n; ghosts.instanceMatrix.needsUpdate = true; ghosts.instanceColor.needsUpdate = true;
+  let m = 0;
+  for (let i = 0; i < DS.length; i++) {
+    const d = DS[i]; d.t += dt;
+    if (d.t >= 1.3) { DS[i] = DS[DS.length - 1]; DS.pop(); i--; continue; }
+    const k = d.t / 1.3, r = d.r * (1 - k * k * k) * (d.t < 0.08 ? d.t / 0.08 : 1);
+    setM(sa, m, d.x, 0.04, d.z, r * 2, 1, r * 1.7);
+    sc[m * 3] = d.c[0] * 0.85; sc[m * 3 + 1] = d.c[1] * 0.85; sc[m * 3 + 2] = d.c[2] * 0.85; m++;
+  }
+  splats.count = m; splats.instanceMatrix.needsUpdate = true; splats.instanceColor.needsUpdate = true;
+}
 eBody.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAXE * 3), 3); eBody.instanceColor.setUsage(THREE.DynamicDrawUsage);
 const ECOL = [[0.55, 0.3, 1], [0.42, 0.18, 0.82], [1, 0.32, 0.6], [0.55, 0.3, 1], [1, 0.55, 0.1]];
 // soft round shadows under every unit
@@ -358,7 +422,7 @@ function track(o) { disposables.push(o); return o; }
 function clearLevel() {
   if (levelGroup) scene.remove(levelGroup);
   for (const d of disposables) { try { d.dispose(); } catch (e) { /* ignore */ } }
-  CF.dispose(); CF.clearFX();
+  CF.dispose(); CF.clearFX(); DG.length = 0; DS.length = 0;
   disposables.length = 0; gateObjs = []; bladeObjs = []; baseObj = null; bossObj = null; hpLabel = null; levelGroup = null; debris = [];
 }
 const FACE_COL = [0xffc21f, 0xff3d5e, 0x2fe0aa, 0x2a1838];
@@ -709,7 +773,7 @@ function handleEvents() {
     const e = evs[i];
     if (TEST && EVLOG.length < 4000) EVLOG.push([sim.t, e.k, (e.c | 0) || (e.f | 0), e.d | 0]);
     switch (e.k) {
-      case 'pop': burst(e.x, 0.6, e.z, e.c === 2 ? 16 : e.c === 1 ? 5 : 3, e.c === 0 ? 0 : 1); if (e.c === 0) sfx.squish(); else sfx.pop(); if (e.c === 2) ring(e.x, e.z, 2.5, 0x8b4dff); break;
+      case 'pop': deathFx(e.x, e.z, e.c | 0); burst(e.x, 0.6, e.z, e.c === 2 ? 16 : e.c === 1 ? 5 : 3, e.c === 0 ? 0 : 1); if (e.c === 0) sfx.squish(); else sfx.pop(); if (e.c === 2) ring(e.x, e.z, 2.5, 0x8b4dff); break;
       case 'gate': { const gg = sim.gates[e.g]; if (gg) { const key = gg.op === 'x' ? 'x' + gg.val : gg.op === 'R' ? '' : 'plus'; if (key) gateStats[key] = (gateStats[key] | 0) + 1; if (curLv === 1 && !S.tutG) { S.tutG = 1; save(); design('tutorial:step:2'); } } const o = gateObjs[e.g]; if (o) { const u = o.userData; u.flash = 0.18; u.bounce = 0.22; u.acc += e.n || 0; } comboT = 0.8; sfx.gate(); haptic(8); break; }
       case 'absorb': { const ag = sim.gates[e.g]; if (ag) { const key = ag.op === '-' ? 'minus' : ag.op === 'R' ? '' : 'div'; if (!key) { /* counted by rouletteHit */ } else gateStats[key] = (gateStats[key] | 0) + 1; } const o = gateObjs[e.g]; if (o) { o.userData.flash = 0.15; const g = sim.gates[e.g]; if (g.op === '-') drawText(o.userData.L, gateText(g), '#ffffff', '#1c1030'); } burst(e.x, 1, e.z, 3, 5, 3); sfx.trap(); break; }
       case 'gatebreak': { const o = gateObjs[e.g]; if (o) { o.userData.gone = 0.001; burst(o.position.x, 1.2, o.position.z, 40, 5, 7); ring(o.position.x, o.position.z, 4, 0xff3d5e); } sfx.boomS(); shake = Math.max(shake, 0.3); haptic(40, 0); break; }
@@ -756,55 +820,77 @@ function handleEvents() {
 // ---------- render crowds ----------
 function renderCrowds(t) {
   const P = sim ? sim.P : { n: 0 }, E = sim ? sim.E : { n: 0 };
-  const pa = pBody.instanceMatrix.array, sa = pSprout.instanceMatrix.array, ca = cBody.instanceMatrix.array, cr = cCrown.instanceMatrix.array;
-  let np = 0, nc = 0, ng = 0;
+  const pa = pBody.instanceMatrix.array, sa = pSprout.instanceMatrix.array, ca = cBody.instanceMatrix.array, cr = cCrown.instanceMatrix.array, fa = pFeet.instanceMatrix.array;
+  const ga = gBody.instanceMatrix.array, gsa = gSprout.instanceMatrix.array;
+  const LAUNCH_Z = CANNON_Z - 1.4, LEAN = -0.2, SL = Math.sin(LEAN);
+  let np = 0, nc = 0, ng = 0, nf = 0;
+  const feet = (x, z, S, ph, speed, hop = 0) => {
+    for (let k = 0; k < 2 && nf < MAXP * 2 + 120; k++) {
+      const fp = t * speed + ph + k * Math.PI, lift = Math.max(0, Math.sin(fp)) * 0.12 * S;
+      setM(fa, nf++, x + (k ? 0.17 : -0.17) * S, 0.07 * S + hop * 0.85 + lift, z + Math.cos(fp) * 0.12 * S, 0.2 * S, 0.15 * S, 0.27 * S);
+    }
+  };
   for (let i = 0; i < P.n; i++) {
-    const x = P.x[i], z = P.z[i], b = Math.abs(Math.sin(t * (cheer ? 9 : 13) + P.ph[i])) * (cheer ? 1.1 : 0.22);
-    if (P.t[i] === 3) {
+    const x = P.x[i], z = P.z[i], ty = P.t[i], ph = P.ph[i];
+    const b = Math.abs(Math.sin(t * (cheer ? 9 : 13) + ph)) * (cheer ? 1.1 : 0.22);
+    if (ty === 3) {
       if (ng >= 12) continue;
-      const gs = sim.giantR(P.hp[i]) * 3.3, gb = Math.abs(Math.sin(t * 6 + P.ph[i])) * 0.35 * gs * 0.4;
-      setM(gBody.instanceMatrix.array, ng, x, 0.42 * gs * 1.1 + gb, z, gs, gs * 1.12, gs);
-      setM(gSprout.instanceMatrix.array, ng, x, 0.9 * gs * 1.1 + gb + 0.3 * gs * 0.5, z, gs * 1.4, gs * 1.4, gs * 1.4);
-      const L = gLabels[ng]; drawText(L, String(P.hp[i]), '#ffffff', '#0b5b45'); L.sp.visible = true; L.sp.position.set(x, 1.15 * gs * 1.1 + 1.6, z); ng++;
+      const gs = sim.giantR(P.hp[i]) * 3.3, gb = Math.abs(Math.sin(t * 6 + ph)) * 0.35 * gs * 0.4, cy = 0.42 * gs * 1.1 + gb;
+      setMRx(ga, ng, x, cy, z, gs, gs * 1.12, gs, LEAN * 0.6);
+      setM(gsa, ng, x, cy + 0.43 * gs * 1.12, z + SL * 0.6 * 0.43 * gs, gs * 1.3, gs * 1.3, gs * 1.3);
+      feet(x, z, gs, ph, 6, gb);
+      const L = gLabels[ng]; drawText(L, String(P.hp[i]), '#ffffff', '#0b5b45'); L.sp.visible = true; L.sp.position.set(x, cy + 0.6 * gs + 1.6, z); ng++;
       continue;
     }
-    if (P.t[i] === 1) {
+    if (ty === 1) {
       if (nc >= 60) continue;
-      const bg = cBody.userData.big || 1;
-      setM(ca, nc, x, 0.85 * bg + b, z, 2.1 * bg, 2.3 * bg, 2.1 * bg); setM(cr, nc, x, 2.0 * bg + b, z, 1.6 * bg, 1.6 * bg, 1.6 * bg); nc++;
-    } else {
-      setM(pa, np, x, 0.55 + b, z, 1.3, 1.45, 1.3); setM(sa, np, x, 1.25 + b, z, 1.3, 1.3, 1.3); np++;
+      const bg = cBody.userData.big || 1, S = 2.1 * bg, cy = 0.42 * S * 1.1 + b;
+      setMRx(ca, nc, x, cy, z, S, S * 1.1, S, LEAN * 0.7); setM(cr, nc, x, cy + 0.5 * S, z + SL * 0.35 * S, 1.6 * bg, 1.6 * bg, 1.6 * bg);
+      feet(x, z, S, ph, 10, b); nc++;
+      continue;
     }
+    // normal Gumli: lean forward, hop, step with both feet; pops out of the barrel in an arc
+    const S = 1.3; let y = 0.42 * S * 1.1 + b;
+    const d = LAUNCH_Z - z;
+    if (P.m[i] === 0 && d >= 0 && d < 2.6) y += Math.sin(d / 2.6 * Math.PI) * 1.4;
+    setMRx(pa, np, x, y, z, S, S * 1.1, S, LEAN);
+    setM(sa, np, x, y + 0.43 * S * 1.1 - 0.02, z + SL * 0.43 * S, S, S, S);
+    feet(x, z, S, ph, 13, y - 0.42 * S * 1.1); np++;
   }
-  pBody.count = np; pSprout.count = np; cBody.count = nc; cCrown.count = nc; gBody.count = ng; gSprout.count = ng;
+  pBody.count = np; pSprout.count = np; cBody.count = nc; cCrown.count = nc; gBody.count = ng; gSprout.count = ng; pFeet.count = nf;
   for (let i = ng; i < 12; i++) gLabels[i].sp.visible = false;
   const sh = shadows.instanceMatrix.array, au = aura.instanceMatrix.array; let ns = 0;
   for (let i = 0; i < P.n && ns < MAXP; i++) { const ty = P.t[i], w = ty === 1 ? 2.6 : ty === 3 ? sim.giantR(P.hp[i]) * 3 : 1.25; setM(sh, ns++, P.x[i], 0.03, P.z[i], w, 1, w); }
   const asc = aura.userData.scale || 1.4;
   for (let i = 0; i < nc; i++) { const o = i * 16, pl = 1 + Math.sin(t * 8 + i) * 0.08; setM(au, i, ca[o + 12], 0.12, ca[o + 14], asc * pl, 1, asc * pl); }
   aura.count = nc;
-  const ea = eBody.instanceMatrix.array, ey = eEye.instanceMatrix.array, pu = ePupil.instanceMatrix.array, ho = eHorn.instanceMatrix.array;
+  const ea = eBody.instanceMatrix.array, ey = eEye.instanceMatrix.array, pu = ePupil.instanceMatrix.array, ho = eHorn.instanceMatrix.array, efa = eFeet.instanceMatrix.array, eaa = eArm.instanceMatrix.array;
   let ne = 0;
   for (let i = 0; i < E.n; i++) {
-    const ty = E.t[i], s = ty === 1 ? 2.8 : ty === 2 ? 1.05 : 1.3, x = E.x[i], z = E.z[i], b = Math.abs(Math.sin(t * (ty === 2 ? 20 : 12) + E.ph[i])) * 0.2 * s, y = 0.45 * s + b;
-    setM(ea, ne, x, y, z, s, s * 1.1, s);
-    const cc = ECOL[ty] || ECOL[0], ci = ne * 3, pul = ty === 4 && Math.sin(t * 14 + E.ph[i]) > 0.3 ? 0.35 : 0;
+    const ty = E.t[i], s = ty === 1 ? 2.8 : ty === 2 ? 1.05 : 1.3, x = E.x[i], z = E.z[i], ph = E.ph[i], spd = ty === 2 ? 20 : ty === 1 ? 8 : 12;
+    const b = Math.abs(Math.sin(t * spd + ph)) * 0.2 * s, y = 0.42 * s * 1.1 + b;
+    setMRx(ea, ne, x, y, z, s, s * 1.1, s, 0.12);
+    const cc = ECOL[ty] || ECOL[0], ci = ne * 3, pul = ty === 4 && Math.sin(t * 14 + ph) > 0.3 ? 0.35 : 0;
     eBody.instanceColor.array[ci] = cc[0]; eBody.instanceColor.array[ci + 1] = Math.max(0, cc[1] - pul); eBody.instanceColor.array[ci + 2] = cc[2];
     if (ns < MAXP + MAXE + 60) setM(sh, ns++, x, 0.03, z, 1.3 * s, 1, 1.3 * s);
     for (let k = 0; k < 2; k++) {
-      const ox = (k ? 0.15 : -0.15) * s, j = ne * 2 + k;
-      setM(ey, j, x + ox, y + 0.1 * s, z + 0.35 * s, s, s * 1.2, s * 0.6);
-      setM(pu, j, x + ox, y + 0.08 * s, z + 0.42 * s, s, s * 1.2, s * 0.6);
-      setM(ho, j, x + (k ? 0.2 : -0.2) * s, y + 0.48 * s, z, s, s, s);
-      setMRz(eBrow.instanceMatrix.array, j, x + (k ? 0.15 : -0.15) * s, y + 0.27 * s, z + 0.37 * s, s, s, s, k ? 0.5 : -0.5);
+      const ox = (k ? 0.15 : -0.15) * s, j = ne * 2 + k, zf = z + 0.05 * s;
+      setM(ey, j, x + ox, y + 0.1 * s, zf + 0.35 * s, s, s * 1.2, s * 0.6);
+      setM(pu, j, x + ox, y + 0.08 * s, zf + 0.42 * s, s, s * 1.2, s * 0.6);
+      setM(ho, j, x + (k ? 0.2 : -0.2) * s, y + 0.48 * s, z + 0.06 * s, s, s, s);
+      setMRz(eBrow.instanceMatrix.array, j, x + (k ? 0.15 : -0.15) * s, y + 0.27 * s, zf + 0.37 * s, s, s, s, k ? 0.5 : -0.5);
+      const fp = t * spd + ph + k * Math.PI, lift = Math.max(0, Math.sin(fp)) * 0.14 * s;
+      setM(efa, j, x + (k ? 0.17 : -0.17) * s, 0.07 * s + b * 0.85 + lift, z - Math.cos(fp) * 0.12 * s, 0.2 * s, 0.15 * s, 0.27 * s);
+      const aw = 0.75 + Math.sin(t * spd * 0.8 + ph + k * 2) * 0.45;
+      setMRz(eaa, j, x + (k ? 0.44 : -0.44) * s, y + 0.06 * s, z + 0.05 * s, 0.11 * s, 0.24 * s, 0.11 * s, k ? aw : -aw);
     }
-    setM(eMouth.instanceMatrix.array, ne, x, y - 0.1 * s, z + 0.4 * s, s, s, s);
+    setM(eMouth.instanceMatrix.array, ne, x, y - 0.1 * s, z + 0.45 * s, s, s, s);
     ne++;
   }
-  eBrow.count = ne * 2; eMouth.count = ne;
+  eBrow.count = ne * 2; eMouth.count = ne; eFeet.count = ne * 2; eArm.count = ne * 2;
   eBody.count = ne; eEye.count = ne * 2; ePupil.count = ne * 2; eHorn.count = ne * 2; shadows.count = ns;
   eBody.instanceColor.needsUpdate = true;
-  for (const m of [pBody, pSprout, cBody, cCrown, gBody, gSprout, eBody, eEye, ePupil, eHorn, eBrow, eMouth, shadows, aura]) m.instanceMatrix.needsUpdate = true;
+  for (const m of [pBody, pSprout, pFeet, cBody, cCrown, gBody, gSprout, eBody, eEye, ePupil, eHorn, eBrow, eMouth, eFeet, eArm, shadows, aura]) m.instanceMatrix.needsUpdate = true;
 }
 
 // ---------- camera ----------
@@ -1011,7 +1097,8 @@ const SKINS = [
 function applySkin() {
   const sk = SKINS.find(k => k.id === S.skin) || SKINS[0];
   document.documentElement.style.setProperty('--skin', '#' + sk.c.toString(16).padStart(6, '0'));
-  pBody.material.color.setHex(sk.c); giantMat.color.setHex(sk.c); cannon.userData.mint.color.setHex(sk.c);
+  const cc = new THREE.Color(sk.c); skinRGB[0] = cc.r; skinRGB[1] = cc.g; skinRGB[2] = cc.b;
+  pBody.material.color.setHex(sk.c); giantMat.color.setHex(sk.c); footMat.color.setHex(sk.c).multiplyScalar(0.72); cannon.userData.mint.color.setHex(sk.c);
   FXC[0] = [((sk.c >> 16) & 255) / 255, ((sk.c >> 8) & 255) / 255, (sk.c & 255) / 255];
 }
 applySkin();
@@ -1274,7 +1361,7 @@ function tick(dt, draw = true) {
         for (let k = 0; k < u.bulbs.length; k++) u.bulbs[k].material.color.setHex(((k + Math.floor(t * 12)) % 3 === 0) ? 0xffd23d : 0xffffff);
       }
       u.accT -= dt;
-      if (u.acc >= 3 && u.accT <= 0) { const [sx, sy] = toScreen(g.x + (Math.random() - 0.5) * g.w * 0.6, 3, g.z); FXD.float(sx, sy - Math.random() * 30, '+' + u.acc, u.acc >= 20 ? 'big' : ''); u.acc = 0; u.accT = 0.38; }
+      if (u.acc >= 5 && u.accT <= 0) { const [sx, sy] = toScreen(g.x + (Math.random() - 0.5) * g.w * 0.6, 3, g.z); FXD.float(sx, sy - Math.random() * 30, '+' + u.acc, u.acc >= 20 ? 'big' : ''); u.acc = 0; u.accT = 0.6; }
     }
     for (let i = 0; i < bladeObjs.length; i++) { const b = sim.blades[i], o = bladeObjs[i]; o.position.x = b.x; o.userData.rot.rotation.y = b.a; }
     // base / boss
@@ -1316,6 +1403,7 @@ function tick(dt, draw = true) {
   renderCrowds(t);
   updFX(sdt);
   updDebris(sdt);
+  updDeaths(sdt);
   CF.update(sdt);
   updRings(dt);
   updClouds(dt);
@@ -1369,6 +1457,7 @@ if (TEST) {
   window.GR = {
     start: (n) => startLevelNow(n), finish: () => { if (sim) { sim.baseHP = 0; if (sim.boss) sim.boss.hp = 0; } }, refresh: () => refreshCoins(), get sim() { return sim; }, get mode() { return mode; }, S,
     tick: (dt, d) => tick(dt, d !== false),
+    cam: (p, l) => { camBase.set(p[0], p[1], p[2]); camLook.set(l[0], l[1], l[2]); },
     capture: (on) => { document.body.classList.toggle('capture', !!on); manualClock = !!on; },
     caption: (html) => { $('cap').innerHTML = html; },
     evlog: () => EVLOG.splice(0),
