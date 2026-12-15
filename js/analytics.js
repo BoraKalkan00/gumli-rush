@@ -43,3 +43,11 @@ export function coins(source, amount, itemType, itemId) {
   fbLog(source ? 'earn_virtual_currency' : 'spend_virtual_currency', { virtual_currency_name: 'coins', value: Math.abs(Math.round(amount)), item_name: itemId });
 }
 export function fbEvent(name, params) { fbLog(name, params || {}); }
+
+let errCount = 0;
+export function errorEvent(msg) {
+  if (errCount++ > 8) return;
+  const m = String(msg || 'unknown').slice(0, 200);
+  gaCall(G => G.addErrorEvent(4, m));
+  fbLog('js_error', { message: m.slice(0, 100) });
+}

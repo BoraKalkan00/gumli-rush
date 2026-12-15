@@ -258,7 +258,7 @@ export function createSim(L, up = {}) {
           if (g.op === 'M') {
             if (champ) continue;
             P.hp[i] = 0; g.held++; ev({ k: 'mergeIn', g: gi });
-            if (g.held >= g.val) { g.held -= g.val; const gi2 = spawnP(g.x, g.z - 1.8, 3, P.m[i] | bit); if (gi2 >= 0) { P.hp[gi2] = g.val; ev({ k: 'giant', x: g.x, z: g.z - 1.8, hp: g.val }); } else g.held += g.val; }
+            if (g.held >= g.val) { g.held -= g.val; const gi2 = spawnP(g.x + (r() - 0.5) * 3, g.z - 1.8, 3, P.m[i] | bit); if (gi2 >= 0) { P.hp[gi2] = g.val; ev({ k: 'giant', x: g.x, z: g.z - 1.8, hp: g.val }); } else g.held += g.val; }
             break;
           }
           if (g.op === '-') {

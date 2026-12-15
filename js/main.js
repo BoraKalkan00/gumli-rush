@@ -5,7 +5,9 @@ import { createCastleFX } from './castle.js';
 import { CHAMPS, champMaxLv, champUpShards, champUpCoins, regionOf, KEYS_PER_CHEST, chestRewards, makeMissions, applyMission } from './meta.js';
 import { initAds, showRewarded, maybeInterstitial } from './ads.js';
 import { CFG, fetchRemote } from './config.js';
-import { initAnalytics, progression, design, adEvent, coins as trackCoins, fbEvent } from './analytics.js';
+import { initAnalytics, progression, design, adEvent, coins as trackCoins, fbEvent, errorEvent } from './analytics.js';
+window.addEventListener('error', (e) => errorEvent((e.message || 'error') + ' @' + (e.filename || '').split('/').pop() + ':' + (e.lineno || 0)));
+window.addEventListener('unhandledrejection', (e) => errorEvent('promise: ' + (e.reason && (e.reason.message || e.reason))));
 const FXD = createFX();
 
 const $ = (id) => document.getElementById(id);
@@ -700,10 +702,12 @@ function bigHit(x, z, size = 4) {
   shake = Math.max(shake, 0.45); kick = 0.6; ring(x, z, size, 0xffd23d); sfx.boomS(); haptic(30, 0);
   if (hitStopCd <= 0) { hitStop = 0.06; hitStopCd = 0.35; }
 }
+const EVLOG = [];
 function handleEvents() {
   const evs = sim.events;
   for (let i = 0; i < evs.length; i++) {
     const e = evs[i];
+    if (TEST && EVLOG.length < 4000) EVLOG.push([sim.t, e.k, (e.c | 0) || (e.f | 0), e.d | 0]);
     switch (e.k) {
       case 'pop': burst(e.x, 0.6, e.z, e.c === 2 ? 16 : e.c === 1 ? 5 : 3, e.c === 0 ? 0 : 1); if (e.c === 0) sfx.squish(); else sfx.pop(); if (e.c === 2) ring(e.x, e.z, 2.5, 0x8b4dff); break;
       case 'gate': { const gg = sim.gates[e.g]; if (gg) { const key = gg.op === 'x' ? 'x' + gg.val : gg.op === 'R' ? '' : 'plus'; if (key) gateStats[key] = (gateStats[key] | 0) + 1; if (curLv === 1 && !S.tutG) { S.tutG = 1; save(); design('tutorial:step:2'); } } const o = gateObjs[e.g]; if (o) { const u = o.userData; u.flash = 0.18; u.bounce = 0.22; u.acc += e.n || 0; } comboT = 0.8; sfx.gate(); haptic(8); break; }
@@ -1219,11 +1223,13 @@ function refreshHome() {
 
 // ---------- main loop ----------
 const STEP = 1 / 60;
+let manualClock = false;
 let acc = 0, last = performance.now(), hpT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   let dt = Math.min(0.1, (now - last) / 1000); last = now;
-  try { tick(dt); } catch (e) { console.error(e); }
+  if (manualClock) return;
+  try { tick(dt); } catch (e) { console.error(e); errorEvent('tick: ' + (e && e.message)); }
 }
 function perf(dt) {
   if (TEST || !CFG.perf_auto || dt <= 0) return;
@@ -1268,7 +1274,7 @@ function tick(dt, draw = true) {
         for (let k = 0; k < u.bulbs.length; k++) u.bulbs[k].material.color.setHex(((k + Math.floor(t * 12)) % 3 === 0) ? 0xffd23d : 0xffffff);
       }
       u.accT -= dt;
-      if (u.acc > 0 && u.accT <= 0) { const [sx, sy] = toScreen(g.x + (Math.random() - 0.5) * g.w * 0.6, 3, g.z); FXD.float(sx, sy - Math.random() * 30, '+' + u.acc, u.acc >= 20 ? 'big' : ''); u.acc = 0; u.accT = 0.38; }
+      if (u.acc >= 3 && u.accT <= 0) { const [sx, sy] = toScreen(g.x + (Math.random() - 0.5) * g.w * 0.6, 3, g.z); FXD.float(sx, sy - Math.random() * 30, '+' + u.acc, u.acc >= 20 ? 'big' : ''); u.acc = 0; u.accT = 0.38; }
     }
     for (let i = 0; i < bladeObjs.length; i++) { const b = sim.blades[i], o = bladeObjs[i]; o.position.x = b.x; o.userData.rot.rotation.y = b.a; }
     // base / boss
@@ -1363,6 +1369,10 @@ if (TEST) {
   window.GR = {
     start: (n) => startLevelNow(n), finish: () => { if (sim) { sim.baseHP = 0; if (sim.boss) sim.boss.hp = 0; } }, refresh: () => refreshCoins(), get sim() { return sim; }, get mode() { return mode; }, S,
     tick: (dt, d) => tick(dt, d !== false),
+    capture: (on) => { document.body.classList.toggle('capture', !!on); manualClock = !!on; },
+    caption: (html) => { $('cap').innerHTML = html; },
+    evlog: () => EVLOG.splice(0),
+    simT: () => (sim ? sim.t : 0),
     padXY: (i) => { const v = new THREE.Vector3(); pads[i].getWorldPosition(v); v.y = 0.5; v.project(camera); return [(v.x + 1) / 2 * vw, (1 - v.y) / 2 * vh]; }, hold: (v) => { input.down = v; }, setX: (x) => { if (sim) sim.cx = x; },
   };
 }

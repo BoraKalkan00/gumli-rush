@@ -129,6 +129,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2b1747;touch-action:n
 .chrew{display:flex;gap:12px;justify-content:center;min-height:90px;flex-wrap:wrap}.rw{background:rgba(0,0,0,.3);border-radius:16px;padding:10px 14px;display:flex;flex-direction:column;align-items:center;gap:6px;font-weight:900;font-size:20px;animation:pop .45s backwards}.rw .cball{width:44px;height:44px}.rw .cball::after{top:-9px;width:22px;height:12px;margin-left:-11px}
 #chest .btn{width:100%;margin-top:10px}
 .keyrow{display:flex;justify-content:center;gap:8px;margin:2px 0 6px;font-size:26px}.keyrow i{font-style:normal;filter:grayscale(1) brightness(.5)}.keyrow i.on{filter:none;animation:pop .4s backwards}
+#cap{position:fixed;left:0;right:0;top:9vh;text-align:center;font-size:44px;line-height:1.05;z-index:12;pointer-events:none;display:none;-webkit-text-stroke:3px #1c1030;paint-order:stroke fill;color:#fff;padding:0 12px}#cap em{font-style:normal;color:#ffd23d}
+body.capture #hud .top,body.capture #champ,body.capture #tip,body.capture #hint,body.capture #priv,body.capture #shieldPill,body.capture #banner,body.capture #result{display:none!important}body.capture #cap{display:block}body.capture .army{top:auto;bottom:12vh;font-size:34px;padding:6px 22px}body.capture .army .dot{width:26px;height:26px}
 #err{position:fixed;inset:0;display:none;z-index:50;background:#2b1747;align-items:center;justify-content:center;text-align:center;padding:30px;font-size:18px}
 </style>
 </head>
@@ -229,7 +231,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#2b1747;touch-action:n
 </div></div>
 
 <a href="privacy.html" id="priv" style="position:fixed;bottom:calc(env(safe-area-inset-bottom) + 4px);right:10px;font-size:11px;color:rgba(255,255,255,.45);z-index:12">Privacy</a>
-<div id="fxl"></div><div id="praise" class="t"></div><canvas id="conf"></canvas><div id="iris"></div>
+<div id="fxl"></div><div id="praise" class="t"></div><div id="cap" class="t"></div><canvas id="conf"></canvas><div id="iris"></div>
 <div id="adsim"><div><b>Ad (test)</b><p>Real ads appear here in the Android app.</p><span>3</span></div></div>
 <div id="err"><div><div style="font-size:48px">😵</div><p class="t">Your device could not start 3D graphics.<br>Please update your browser and try again.</p></div></div>
 <script type="module" src="js/main.js"></script>
