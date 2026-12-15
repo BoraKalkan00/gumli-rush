@@ -53,7 +53,9 @@ jobs:
           ./gradlew assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk ../GumliRush.apk
       - name: Build signed release bundle (AAB) for Google Play
+        id: aab
         if: env.UPLOAD_KS != ''
+        continue-on-error: true
         run: |
           set -o pipefail
           touch build.log
@@ -73,7 +75,7 @@ jobs:
           jarsigner -verify GumliRush.aab 2>&1 | tail -1 | tee -a build.log
           rm upload.jks
       - name: Share the build log when something failed
-        if: failure()
+        if: failure() || steps.aab.outcome == 'failure'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ci-log-${{ github.run_number }}
