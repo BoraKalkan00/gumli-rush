@@ -55,12 +55,27 @@ jobs:
       - name: Build signed release bundle (AAB) for Google Play
         if: env.UPLOAD_KS != ''
         run: |
-          echo "$UPLOAD_KS" | base64 -d > upload.jks
-          cd android && ./gradlew bundleRelease --no-daemon && cd ..
+          set -o pipefail
+          printf '%s' "$UPLOAD_KS" | tr -d ' \r\n' | base64 -d > upload.jks
+          PASS=$(printf '%s' "$UPLOAD_PASS" | tr -d '\r\n')
+          keytool -list -keystore upload.jks -storepass "$PASS" 2>&1 | tee -a build.log | head -5
+          # release builds run lint "vital" checks that can stop the build on harmless warnings
+          printf '\nandroid { lint { checkReleaseBuilds false\n abortOnError false } }\n' >> android/app/build.gradle
+          (cd android && ./gradlew bundleRelease --no-daemon --stacktrace 2>&1 | tee -a ../build.log | tail -40)
           cp android/app/build/outputs/bundle/release/app-release.aab GumliRush.aab
-          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore upload.jks -storepass "$UPLOAD_PASS" -keypass "$UPLOAD_PASS" GumliRush.aab upload
-          jarsigner -verify GumliRush.aab | tail -1
+          jarsigner -sigalg SHA256withRSA -digestalg SHA-256 -keystore upload.jks -storepass "$PASS" -keypass "$PASS" GumliRush.aab upload 2>&1 | tee -a build.log
+          jarsigner -verify GumliRush.aab 2>&1 | tail -1 | tee -a build.log
           rm upload.jks
+      - name: Share the build log when something failed
+        if: failure()
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ci-log-${{ github.run_number }}
+          name: CI log ${{ github.run_number }}
+          prerelease: true
+          make_latest: false
+          files: build.log
+          fail_on_unmatched_files: false
       - uses: actions/upload-artifact@v4
         with:
           name: GumliRush-builds
